@@ -88,7 +88,12 @@ func (s *Store) withIndex(fn func(env []string) error) error {
 func (s *Store) Snapshot(name, subject, body string) (string, error) {
 	ref := RefPrefix + name
 	err := s.withIndex(func(env []string) error {
-		if _, err := s.gitEnv(env, "add", "-A", "--", ".", excludeDir); err != nil {
+		add := []string{"add", "-A", "--", "."}
+		// git add fails on a pathspec naming an ignored path, and an ignored dir is left out anyway
+		if _, err := s.git("check-ignore", "-q", ".choragos"); err != nil {
+			add = append(add, excludeDir)
+		}
+		if _, err := s.gitEnv(env, add...); err != nil {
 			return err
 		}
 		tree, err := s.gitEnv(env, "write-tree")
