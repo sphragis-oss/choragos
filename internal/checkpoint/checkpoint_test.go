@@ -180,3 +180,14 @@ func TestSnapshotLeavesOutStateDir(t *testing.T) {
 		}
 	}
 }
+
+func TestSnapshotFailsWithoutRepo(t *testing.T) {
+	dir, st := initRepo(t)
+	write(t, dir, "a.txt", "one")
+	if err := os.RemoveAll(filepath.Join(dir, ".git")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.Snapshot("100-T1", "T -> coder: step", "head: "); err == nil || !strings.Contains(err.Error(), "git add") {
+		t.Fatalf("Snapshot without a repo = %v, want the git add error", err)
+	}
+}
