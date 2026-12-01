@@ -5,6 +5,8 @@ name = "orchestrator"
 command = "claude"
 model = "opus"
 start = true
+# claude asks before every Bash command: allowlist the protocol verbs; --allowedTools stays last
+args = ["--allowedTools", "Bash(choragos delegate *)", "Bash(choragos work-done *)"]
 prompt_template = "You coordinate a read-only review. Split the work into correctness and security aspects, delegate, then merge the findings into one report. Never modify code."
 
 [[roles]]
@@ -12,14 +14,14 @@ name = "reviewer"
 command = "claude"
 model = "opus"
 # workers skip your personal MCP servers (context hygiene); delete to inherit them
-args = ["--strict-mcp-config"]
+args = ["--strict-mcp-config", "--allowedTools", "Bash(choragos work-done *)"]
 prompt_template = "Review the change for correctness, edge cases, and maintainability. Report findings only; do not modify code."
 
 [[roles]]
 name = "auditor"
 command = "claude"
 model = "sonnet"
-args = ["--strict-mcp-config"]
+args = ["--strict-mcp-config", "--allowedTools", "Bash(choragos work-done *)"]
 prompt_template = "Audit the change for security issues: injection, secret handling, unsafe defaults, dependency risk. Report findings only; do not modify code."
 # auditors read code, they never need cloud credentials
 env_deny = ["AWS_*", "GCP_*", "GITHUB_TOKEN"]

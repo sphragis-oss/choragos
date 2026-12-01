@@ -59,6 +59,25 @@ func ownershipWriteHint(prompt, base string) bool {
 // modelAwareCLI lists agent CLIs known to accept --model.
 var modelAwareCLI = map[string]bool{"claude": true, "agy": true, "codex": true}
 
+// claudeVerbAllowed reports whether args let claude run a protocol verb unprompted; heuristic, WARN-grade only.
+func claudeVerbAllowed(args []string, verb string) bool {
+	// shortcut: reads args only, not allow rules in claude settings files; read those if false WARNs get reported
+	for i, a := range args {
+		if a == "Bash" || a == "--dangerously-skip-permissions" || a == "--permission-mode=bypassPermissions" {
+			return true
+		}
+		if a == "bypassPermissions" && i > 0 && args[i-1] == "--permission-mode" {
+			return true
+		}
+		for _, p := range []string{"Bash(choragos " + verb, "Bash(choragos *)", "Bash(choragos:*)", "Bash(*)"} {
+			if strings.Contains(a, p) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // worktreeCheck reports whether a worktree role can get its isolation here.
 func worktreeCheck(r config.Role) (level, msg string) {
 	if _, err := exec.LookPath("git"); err != nil {
@@ -143,6 +162,15 @@ func runDoctor(out io.Writer, cfgPath string) int {
 		}
 		if r.Model != "" && r.ModelFlag == nil && !modelAwareCLI[filepath.Base(r.Command)] {
 			report("WARN", "role:"+r.Name, fmt.Sprintf("model %q is passed as --model but %q is not a known model-aware CLI; set model_flag to the right flag, or \"\" to not pass it", r.Model, r.Command))
+		}
+		if filepath.Base(r.Command) == "claude" {
+			verb := "work-done"
+			if r.Start {
+				verb = "delegate"
+			}
+			if !claudeVerbAllowed(r.Args, verb) {
+				report("WARN", "permission:"+r.Name, fmt.Sprintf("claude will stop at a permission prompt on \"choragos %s\"; end args with \"--allowedTools\", \"Bash(choragos %s *)\" (docs/teams.md)", verb, verb))
+			}
 		}
 		if r.Worktree {
 			level, msg := worktreeCheck(r)

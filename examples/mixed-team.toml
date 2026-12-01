@@ -7,12 +7,15 @@ name = "orchestrator"
 command = "claude"
 model = "opus"
 start = true
+# claude asks before every Bash command: allowlist the protocol verbs; --allowedTools stays last
+args = ["--allowedTools", "Bash(choragos delegate *)", "Bash(choragos work-done *)"]
 prompt_template = "You coordinate the team. Plan and delegate only; never implement, review, or audit yourself."
 
 [[roles]]
 name = "coder"
 command = "claude"
 model = "opus"
+args = ["--permission-mode", "acceptEdits", "--allowedTools", "Bash(choragos work-done *)"]
 prompt_template = "Implement the requested change. Run the project's tests before reporting done."
 
 [[roles]]

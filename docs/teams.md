@@ -88,6 +88,37 @@ orchestrator keeps them by default.
 hooks) but authenticates strictly via `ANTHROPIC_API_KEY`, so it does not
 work with subscription OAuth logins.
 
+## Claude permissions: let the protocol verbs through
+
+In its default permission mode `claude` asks before every Bash command,
+including the two verbs the deck depends on: `choragos work-done` for a
+worker and `choragos delegate` for the orchestrator. A worker that has
+finished then sits at that prompt until a human answers it in the pane,
+which defeats an unattended `check` or `judge` run. The templates
+allowlist the verbs in `args`:
+
+```toml
+# orchestrator
+args = ["--allowedTools", "Bash(choragos delegate *)", "Bash(choragos work-done *)"]
+# a worker that edits files
+args = ["--strict-mcp-config", "--permission-mode", "acceptEdits", "--allowedTools", "Bash(choragos work-done *)"]
+# a read-only worker
+args = ["--strict-mcp-config", "--allowedTools", "Bash(choragos work-done *)"]
+```
+
+- `--allowedTools` takes every following value up to the next flag, so
+  keep it last in `args` and append further patterns after it, for
+  example `"Bash(go *)"` so the coder can run the tests unprompted.
+- `--permission-mode acceptEdits` accepts file edits in the workspace
+  without asking; other Bash commands still prompt unless allowlisted.
+  Leave it off roles that must not modify code.
+- `--dangerously-skip-permissions` removes every prompt. Use it only
+  where the role is already contained, see [sandboxing](sandboxing.md).
+
+`choragos doctor` warns on a `claude` role whose `args` allow neither
+its protocol verb nor a bypass. It reads `args` only, so a role that
+allows the verb through claude's own settings files still gets the WARN.
+
 ## Long tasks travel as files
 
 Keep `--task` for one-liners. For real work, write a brief file (objective,

@@ -6,6 +6,8 @@ name = "orchestrator"
 command = "claude"
 model = "opus"
 start = true
+# claude asks before every Bash command: allowlist the protocol verbs; --allowedTools stays last
+args = ["--allowedTools", "Bash(choragos delegate *)", "Bash(choragos work-done *)"]
 prompt_template = "You coordinate a Python project team. Plan and delegate only; never implement, review, or audit yourself."
 
 [[roles]]
@@ -13,12 +15,12 @@ name = "coder"
 command = "claude"
 model = "opus"
 # workers skip your personal MCP servers (context hygiene); delete to inherit them
-args = ["--strict-mcp-config"]
+args = ["--strict-mcp-config", "--permission-mode", "acceptEdits", "--allowedTools", "Bash(choragos work-done *)"]
 prompt_template = "Implement the requested change in modern Python: type hints, f-strings, pathlib, and the project's existing style. Run the project's linter (ruff or flake8) and pytest before reporting done."
 
 [[roles]]
 name = "reviewer"
 command = "claude"
 model = "sonnet"
-args = ["--strict-mcp-config"]
+args = ["--strict-mcp-config", "--allowedTools", "Bash(choragos work-done *)"]
 prompt_template = "Review the diff as a senior Python engineer: correctness, typing, exception handling, mutable default arguments and similar footguns, and test coverage. Report findings only; never modify code."
