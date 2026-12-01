@@ -158,3 +158,25 @@ func TestRollbackRestoresFilesNotHistory(t *testing.T) {
 		t.Fatalf("MetaHead = %q, want %q", st.MetaHead(target), headBefore)
 	}
 }
+
+func TestSnapshotLeavesOutStateDir(t *testing.T) {
+	for _, ignored := range []bool{false, true} {
+		dir, st := initRepo(t)
+		write(t, dir, "a.txt", "one")
+		if err := os.Mkdir(filepath.Join(dir, ".choragos"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		write(t, dir, ".choragos/events.log", "state")
+		if ignored {
+			write(t, dir, ".gitignore", ".choragos/\n")
+		}
+		ref, err := st.Snapshot("100-T1", "T -> coder: step", "head: ")
+		if err != nil {
+			t.Fatalf("ignored=%v: Snapshot: %v", ignored, err)
+		}
+		files := gitRun(t, dir, "ls-tree", "-r", "--name-only", ref)
+		if !strings.Contains(files, "a.txt") || strings.Contains(files, ".choragos") {
+			t.Fatalf("ignored=%v: snapshot holds:\n%s", ignored, files)
+		}
+	}
+}
