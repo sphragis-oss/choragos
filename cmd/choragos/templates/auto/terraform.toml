@@ -6,6 +6,8 @@ name = "orchestrator"
 command = "claude"
 model = "opus"
 start = true
+# claude asks before every Bash command: allowlist the protocol verbs; --allowedTools stays last
+args = ["--allowedTools", "Bash(choragos delegate *)", "Bash(choragos work-done *)"]
 prompt_template = "You coordinate a Terraform project team. Plan and delegate only; never implement, review, or audit yourself."
 
 [[roles]]
@@ -13,7 +15,7 @@ name = "coder"
 command = "claude"
 model = "opus"
 # workers skip your personal MCP servers (context hygiene); delete to inherit them
-args = ["--strict-mcp-config"]
+args = ["--strict-mcp-config", "--permission-mode", "acceptEdits", "--allowedTools", "Bash(choragos work-done *)"]
 prompt_template = "Implement the requested change in Terraform: variables ordered description, type, default, validation; for_each over count; moved blocks for renames; never apply. Run terraform fmt, init -backend=false, and validate before reporting done; a failing validate is the bug to fix, not to skip."
 # deterministic gate, needs no credentials; with backend access in the deck's env, prefer: terraform plan -input=false -lock=false
 check = "terraform fmt -check -recursive && terraform init -backend=false -input=false >/dev/null && terraform validate"
@@ -22,5 +24,5 @@ check = "terraform fmt -check -recursive && terraform init -backend=false -input
 name = "reviewer"
 command = "claude"
 model = "sonnet"
-args = ["--strict-mcp-config"]
+args = ["--strict-mcp-config", "--allowedTools", "Bash(choragos work-done *)"]
 prompt_template = "Review the diff as a senior platform engineer: drift risk, destructive plan actions (replace, destroy), state moves, provider version pins, tagging, and least-privilege IAM. Read the plan when one is attached. Report findings only; never modify code or state."

@@ -6,6 +6,8 @@ name = "orchestrator"
 command = "claude"
 model = "opus"
 start = true
+# claude asks before every Bash command: allowlist the protocol verbs; --allowedTools stays last
+args = ["--allowedTools", "Bash(choragos delegate *)", "Bash(choragos work-done *)"]
 prompt_template = "You coordinate a Rust project team. Plan and delegate only; never implement, review, or audit yourself."
 
 [[roles]]
@@ -13,12 +15,12 @@ name = "coder"
 command = "claude"
 model = "opus"
 # workers skip your personal MCP servers (context hygiene); delete to inherit them
-args = ["--strict-mcp-config"]
+args = ["--strict-mcp-config", "--permission-mode", "acceptEdits", "--allowedTools", "Bash(choragos work-done *)"]
 prompt_template = "Implement the requested change in idiomatic Rust: prefer ownership over cloning, avoid unwrap outside tests, keep unsafe out unless the task demands it. Run cargo fmt, cargo clippy, and cargo test before reporting done."
 
 [[roles]]
 name = "reviewer"
 command = "claude"
 model = "sonnet"
-args = ["--strict-mcp-config"]
+args = ["--strict-mcp-config", "--allowedTools", "Bash(choragos work-done *)"]
 prompt_template = "Review the diff as a senior Rust engineer: correctness, lifetime and borrow issues, error handling (Result vs panic), unsafe blocks, and test coverage. Report findings only; never modify code."

@@ -3,6 +3,7 @@
 package main
 
 import (
+	"io/fs"
 	"net"
 	"os"
 	"os/exec"
@@ -284,5 +285,99 @@ func TestDoctorMetricsLines(t *testing.T) {
 	write(ln.Addr().String())
 	if out := run(); !strings.Contains(out, "cannot listen on "+ln.Addr().String()) {
 		t.Fatalf("a taken port must WARN:\n%s", out)
+	}
+}
+
+func TestClaudeVerbAllowed(t *testing.T) {
+	for _, c := range []struct {
+		args []string
+		want bool
+	}{
+		{nil, false},
+		{[]string{"--strict-mcp-config"}, false},
+		{[]string{"--permission-mode", "acceptEdits"}, false},
+		{[]string{"--allowedTools", "Bash(go *)", "Bash(choragos delegate *)"}, false},
+		{[]string{"--allowedTools", "Bash(choragos work-done *)"}, true},
+		{[]string{"--allowedTools", "Bash(choragos work-done:*)"}, true},
+		{[]string{"--allowedTools=Read,Bash(choragos work-done *)"}, true},
+		{[]string{"--allowedTools", "Bash(choragos *)"}, true},
+		{[]string{"--allowedTools", "Bash"}, true},
+		{[]string{"--dangerously-skip-permissions"}, true},
+		{[]string{"--permission-mode", "bypassPermissions"}, true},
+		{[]string{"--permission-mode=bypassPermissions"}, true},
+	} {
+		if got := claudeVerbAllowed(c.args, "work-done"); got != c.want {
+			t.Errorf("claudeVerbAllowed(%q) = %v, want %v", c.args, got, c.want)
+		}
+	}
+}
+
+func TestDoctorClaudePermissionWarn(t *testing.T) {
+	f := filepath.Join(t.TempDir(), "c.toml")
+	body := `[[roles]]
+name = "orchestrator"
+command = "claude"
+start = true
+
+[[roles]]
+name = "coder"
+command = "/usr/local/bin/claude"
+args = ["--strict-mcp-config"]
+
+[[roles]]
+name = "reviewer"
+command = "claude"
+args = ["--allowedTools", "Bash(choragos work-done *)"]
+
+[[roles]]
+name = "other"
+command = "cat"
+`
+	if err := os.WriteFile(f, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var out strings.Builder
+	runDoctor(&out, f)
+	for _, want := range []string{
+		`permission:orchestrator claude will stop at a permission prompt on "choragos delegate"`,
+		`permission:coder claude will stop at a permission prompt on "choragos work-done"`,
+	} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("missing %q:\n%s", want, out.String())
+		}
+	}
+	for _, quiet := range []string{"permission:reviewer", "permission:other"} {
+		if strings.Contains(out.String(), quiet) {
+			t.Errorf("%s must not warn:\n%s", quiet, out.String())
+		}
+	}
+}
+
+func TestDoctorQuietOnShippedClaudeRoles(t *testing.T) {
+	var files []string
+	for _, pat := range []string{"templates/*.toml", "templates/auto/*.toml"} {
+		m, err := fs.Glob(templatesFS, pat)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, m...)
+	}
+	if len(files) < 10 {
+		t.Fatalf("expected the shipped templates, got %v", files)
+	}
+	for _, name := range files {
+		body, err := templatesFS.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f := filepath.Join(t.TempDir(), "c.toml")
+		if err := os.WriteFile(f, body, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		var out strings.Builder
+		runDoctor(&out, f)
+		if strings.Contains(out.String(), "permission:") {
+			t.Errorf("%s trips the claude permission WARN:\n%s", name, out.String())
+		}
 	}
 }

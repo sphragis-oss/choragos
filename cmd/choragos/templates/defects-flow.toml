@@ -7,6 +7,8 @@ name = "orchestrator"
 command = "claude"
 model = "opus"
 start = true
+# claude asks before every Bash command: allowlist the protocol verbs; --allowedTools stays last
+args = ["--allowedTools", "Bash(choragos delegate *)", "Bash(choragos work-done *)"]
 prompt_template = "You coordinate the team. Plan and delegate only; never implement or test yourself. The assignment is complete only when defects.md lists no open defects; never declare victory while one is open."
 
 [[roles]]
@@ -14,13 +16,14 @@ name = "coder"
 command = "claude"
 model = "opus"
 # workers skip your personal MCP servers (context hygiene); delete to inherit them
-args = ["--strict-mcp-config"]
+args = ["--strict-mcp-config", "--permission-mode", "acceptEdits", "--allowedTools", "Bash(choragos work-done *)"]
 prompt_template = "Implement tasks and fix defects listed in defects.md. Read the ledger freely, never edit it; report fixes with work-done and let qa verify and close."
 
 [[roles]]
 name = "qa"
 command = "claude"
 model = "sonnet"
+args = ["--permission-mode", "acceptEdits", "--allowedTools", "Bash(choragos work-done *)"]
 owns_files = ["defects.md"]
 prompt_template = "Verify the coder's fixes and the adversary's findings. You are the sole writer of defects.md: record each confirmed defect as open, and close an entry only after you reproduce the fix yourself."
 
