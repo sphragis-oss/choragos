@@ -381,3 +381,50 @@ func TestDoctorQuietOnShippedClaudeRoles(t *testing.T) {
 		}
 	}
 }
+
+func TestDoctorClaudeJudgeVerdictWarn(t *testing.T) {
+	f := filepath.Join(t.TempDir(), "c.toml")
+	write := func(judgeArgs string) string {
+		t.Helper()
+		body := `[[roles]]
+name = "lead"
+command = "cat"
+start = true
+
+[[roles]]
+name = "coder"
+command = "cat"
+judge = "reviewer"
+
+[[roles]]
+name = "tester"
+command = "cat"
+judge = "reviewer"
+
+[[roles]]
+name = "reviewer"
+command = "claude"
+args = [` + judgeArgs + `]
+`
+		if err := os.WriteFile(f, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		var out strings.Builder
+		runDoctor(&out, f)
+		return out.String()
+	}
+	const warn = "permission:reviewer claude will stop at a permission prompt writing its verdict"
+	if out := write(`"--allowedTools", "Bash(choragos work-done *)"`); strings.Count(out, warn) != 1 {
+		t.Fatalf("a claude judge that cannot write its verdict must WARN once:\n%s", out)
+	}
+	for _, args := range []string{
+		`"--allowedTools", "Bash(choragos work-done *)", "Edit(/.choragos/judge-verdict-*)"`,
+		`"--permission-mode", "acceptEdits", "--allowedTools", "Bash(choragos work-done *)"`,
+		`"--permission-mode", "bypassPermissions"`,
+		`"--dangerously-skip-permissions"`,
+	} {
+		if out := write(args); strings.Contains(out, "permission:reviewer") {
+			t.Errorf("args [%s] must not warn:\n%s", args, out)
+		}
+	}
+}
