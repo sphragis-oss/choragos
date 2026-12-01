@@ -78,6 +78,17 @@ func claudeVerbAllowed(args []string, verb string) bool {
 	return false
 }
 
+// claudeVerdictAllowed reports whether args let a claude judge write its verdict file unprompted; heuristic, WARN-grade only.
+func claudeVerdictAllowed(args []string) bool {
+	s := strings.Join(args, " ")
+	for _, p := range []string{"judge-verdict", "acceptEdits", "bypassPermissions", "--dangerously-skip-permissions"} {
+		if strings.Contains(s, p) {
+			return true
+		}
+	}
+	return false
+}
+
 // worktreeCheck reports whether a worktree role can get its isolation here.
 func worktreeCheck(r config.Role) (level, msg string) {
 	if _, err := exec.LookPath("git"); err != nil {
@@ -154,6 +165,7 @@ func runDoctor(out io.Writer, cfgPath string) int {
 		report("WARN", "config", w)
 	}
 
+	verdictWarned := map[string]bool{}
 	for _, r := range cfg.Roles {
 		if _, err := exec.LookPath(r.Command); err != nil {
 			report("FAIL", "role:"+r.Name, fmt.Sprintf("command %q not found in PATH (shell aliases do not resolve)", r.Command))
@@ -185,6 +197,10 @@ func runDoctor(out io.Writer, cfgPath string) int {
 			continue
 		}
 		for _, j := range cfg.Roles {
+			if j.Name == r.Judge && filepath.Base(j.Command) == "claude" && !claudeVerdictAllowed(j.Args) && !verdictWarned[j.Name] {
+				verdictWarned[j.Name] = true
+				report("WARN", "permission:"+j.Name, "claude will stop at a permission prompt writing its verdict; add \"Edit(/.choragos/judge-verdict-*)\" after \"--allowedTools\" (docs/teams.md)")
+			}
 			if j.Name == r.Judge && j.Command == r.Command && j.Model == r.Model {
 				report("WARN", "judge:"+r.Name, fmt.Sprintf("judge %q runs the same command and model as the role it scores; same-vendor judging tends to self-agree, consider another agent or model", r.Judge))
 			}

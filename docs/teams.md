@@ -112,11 +112,17 @@ args = ["--strict-mcp-config", "--allowedTools", "Bash(choragos work-done *)"]
 - `--permission-mode acceptEdits` accepts file edits in the workspace
   without asking; other Bash commands still prompt unless allowlisted.
   Leave it off roles that must not modify code.
+- A role named as another role's `judge` writes its verdict to
+  `.choragos/judge-verdict-<task>-r<n>.md`. A read-only judge needs
+  that one write allowed: add `"Edit(/.choragos/judge-verdict-*)"`
+  after `--allowedTools`. The pattern is anchored at the directory
+  claude starts in, so it does not cover a judge with `worktree = true`.
 - `--dangerously-skip-permissions` removes every prompt. Use it only
   where the role is already contained, see [sandboxing](sandboxing.md).
 
 `choragos doctor` warns on a `claude` role whose `args` allow neither
-its protocol verb nor a bypass. It reads `args` only, so a role that
+its protocol verb nor a bypass, and on a `claude` judge that cannot
+write its verdict. It reads `args` only, so a role that
 allows the verb through claude's own settings files still gets the WARN.
 
 ## Long tasks travel as files
