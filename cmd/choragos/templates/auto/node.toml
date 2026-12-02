@@ -15,7 +15,8 @@ name = "coder"
 command = "claude"
 model = "opus"
 # workers skip your personal MCP servers (context hygiene); delete to inherit them
-args = ["--strict-mcp-config", "--permission-mode", "acceptEdits", "--allowedTools", "Bash(choragos work-done *)"]
+args = ["--strict-mcp-config", "--permission-mode", "acceptEdits", "--allowedTools", "Bash(choragos work-done *)", "Bash(npm test *)", "Bash(npm run lint *)", "Bash(pnpm test *)", "Bash(pnpm lint *)", "Bash(yarn test *)", "Bash(yarn lint *)"]
+timeout = "45m"
 prompt_template = "Implement the requested change in the project's JavaScript/TypeScript style. Respect the existing tsconfig/eslint/prettier setup, keep types strict, and run the package's lint and test scripts (npm test or the pnpm/yarn equivalent) before reporting done."
 
 [[roles]]

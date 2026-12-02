@@ -88,7 +88,7 @@ func TestWorkerBriefIdle(t *testing.T) {
 
 func TestJudgeTaskContract(t *testing.T) {
 	role := config.Role{Name: "reviewer", Prompt: "You review code."}
-	out := prompt.JudgeTask(role, "Build the widget", "/tmp/build-report.md", "", "/tmp/verdict.md", "T7", 8, nil)
+	out := prompt.JudgeTask(role, "Build the widget", "/tmp/build-report.md", "", "", "/tmp/verdict.md", "T7", 8, nil)
 	for _, want := range []string{
 		"VERDICT: <n>/10",
 		"8 or higher passes",
@@ -105,9 +105,16 @@ func TestJudgeTaskContract(t *testing.T) {
 	if strings.Contains(out, "The check command passed") {
 		t.Errorf("JudgeTask mentions a check without one:\n%s", out)
 	}
-	withCheck := prompt.JudgeTask(role, "Build the widget", "/tmp/build-report.md", "/tmp/check-T1-r1.log", "/tmp/verdict.md", "T7", 8, nil)
+	withCheck := prompt.JudgeTask(role, "Build the widget", "/tmp/build-report.md", "/tmp/check-T1-r1.log", "", "/tmp/verdict.md", "T7", 8, nil)
 	if !strings.Contains(withCheck, "The check command passed; its output: read /tmp/check-T1-r1.log") {
 		t.Errorf("JudgeTask missing the check clause:\n%s", withCheck)
+	}
+	if !strings.Contains(out, "Score the blocking points only") || strings.Contains(out, "re-review") {
+		t.Errorf("first round must carry the rubric and no re-review clause:\n%s", out)
+	}
+	again := prompt.JudgeTask(role, "Build the widget", "/tmp/build-report.md", "", "/tmp/verdict-r1.md", "/tmp/verdict.md", "T9", 8, nil)
+	if !strings.Contains(again, "Your previous verdict: read /tmp/verdict-r1.md") || !strings.Contains(again, "Raise a new point only if it is blocking") {
+		t.Errorf("re-review must hand back the previous verdict:\n%s", again)
 	}
 }
 

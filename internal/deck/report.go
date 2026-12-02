@@ -25,6 +25,9 @@ type reportRow struct {
 	hasCost     bool
 	budgetUSD   float64
 	exceeded    bool
+	retries     int // check or judge retry rounds delivered to this builder
+	waits       int // times the role blocked on a user prompt
+	waited      time.Duration
 }
 
 // Report summarizes an events.log into a per-role activity table on w.
@@ -130,6 +133,20 @@ func aggregateReport(log, path string) (reportData, error) {
 				r.busy += t.Sub(o.at)
 				touch(r, t)
 			}
+		case "judge retry":
+			if name := kv["builder"]; name != "" {
+				row(name).retries++
+			}
+		case "waiting for input":
+			r := row(kv["role"])
+			r.waits++
+			touch(r, t)
+		case "input answered":
+			r := row(kv["role"])
+			if d, err := time.ParseDuration(kv["waited"]); err == nil {
+				r.waited += d
+			}
+			touch(r, t)
 		case "tokens":
 			r := row(kv["role"])
 			r.usage = roleUsage{
@@ -172,13 +189,14 @@ func writeReport(w io.Writer, log, path string) error {
 	}
 	fmt.Fprintln(w)
 	tw := tabwriter.NewWriter(w, 2, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "ROLE\tTASKS\tDONE\tBUSY\tAVG\tFIRST\tLAST\tTOKENS\tCOST")
+	fmt.Fprintln(tw, "ROLE\tTASKS\tDONE\tRETRIES\tBUSY\tAVG\tWAITS\tWAITED\tFIRST\tLAST\tTOKENS\tCOST")
 	open := 0
 	for _, name := range d.order {
 		r := d.rows[name]
 		open += r.tasks - r.done
-		fmt.Fprintf(tw, "%s\t%d\t%d\t%s\t%s\t%s\t%s\t%s\t%s\n",
-			r.role, r.tasks, r.done, reportDur(r.busy, r.done > 0), reportAvg(r.busy, r.done),
+		fmt.Fprintf(tw, "%s\t%d\t%d\t%d\t%s\t%s\t%d\t%s\t%s\t%s\t%s\t%s\n",
+			r.role, r.tasks, r.done, r.retries, reportDur(r.busy, r.done > 0), reportAvg(r.busy, r.done),
+			r.waits, reportDur(r.waited, r.waits > 0),
 			reportClock(r.first), reportClock(r.last), reportTokens(r), reportCost(r))
 	}
 	if err := tw.Flush(); err != nil {
@@ -217,6 +235,9 @@ type jsonRole struct {
 	Role        string      `json:"role"`
 	Tasks       int         `json:"tasks"`
 	Done        int         `json:"done"`
+	Retries     int         `json:"retries"`
+	InputWaits  int         `json:"input_waits"`
+	WaitedSecs  float64     `json:"input_waited_seconds"`
 	BusySeconds *float64    `json:"busy_seconds"`
 	AvgSeconds  *float64    `json:"avg_seconds"`
 	First       *time.Time  `json:"first"`
@@ -246,7 +267,7 @@ func writeReportJSON(w io.Writer, log, path string) error {
 	for _, name := range d.order {
 		r := d.rows[name]
 		out.OpenTasks += r.tasks - r.done
-		jr := jsonRole{Role: r.role, Tasks: r.tasks, Done: r.done}
+		jr := jsonRole{Role: r.role, Tasks: r.tasks, Done: r.done, Retries: r.retries, InputWaits: r.waits, WaitedSecs: r.waited.Seconds()}
 		if r.done > 0 {
 			busy := r.busy.Seconds()
 			avg := busy / float64(r.done)

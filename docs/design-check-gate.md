@@ -95,7 +95,8 @@ says, as the judge retry does:
 
 ```
 Your previous attempt failed the check command (exit 1). Read
-<path> for the output, fix the cause, and redo the task.
+<path> for its output and fix the cause in place; keep what already
+works and do not start over.
 
 Original task:
 <task>

@@ -97,7 +97,7 @@ func WorkerBrief(role config.Role, owned map[string]string) string {
 }
 
 // JudgeTask is a judge round's prompt: score the builder's work with a strict machine-readable verdict.
-func JudgeTask(role config.Role, task, builderReport, checkLog, verdictFile, id string, pass int, owned map[string]string) string {
+func JudgeTask(role config.Role, task, builderReport, checkLog, prevVerdict, verdictFile, id string, pass int, owned map[string]string) string {
 	var b strings.Builder
 	if role.Prompt != "" {
 		b.WriteString(role.Prompt)
@@ -112,7 +112,10 @@ func JudgeTask(role config.Role, task, builderReport, checkLog, verdictFile, id 
 		b.WriteString("The check command passed; its output: read " + checkLog + "\n\n")
 	}
 	b.WriteString("Review the actual work against the task, not just the report.\n\n")
-	fmt.Fprintf(&b, "## Verdict (strict format)\n\nWrite your review to %s. The FIRST line of that file must be exactly:\n\n```\nVERDICT: <n>/10\n```\n\nwhere <n> is an integer 0-10; %d or higher passes. After that line, write the critique: what is wrong, what to change, ordered by importance.\n\n", verdictFile, pass)
+	if prevVerdict != "" {
+		b.WriteString("This is a re-review. Your previous verdict: read " + prevVerdict + "\n\nFirst confirm whether each blocking point in it is fixed. Raise a new point only if it is blocking.\n\n")
+	}
+	fmt.Fprintf(&b, "## Verdict (strict format)\n\nWrite your review to %s. The FIRST line of that file must be exactly:\n\n```\nVERDICT: <n>/10\n```\n\nwhere <n> is an integer 0-10; %d or higher passes. After that line, write the critique as two lists: `Blocking` (wrong, missing, or unsafe against the task, each with what to change) and `Nits` (optional polish). Score the blocking points only: with none left the work passes, and nits never pull a score below the pass mark.\n\n", verdictFile, pass)
 	b.WriteString("Then report:\n\n```bash\nchoragos work-done --id " + id + " --report " + verdictFile + " --task \"Judged: one-line verdict summary.\"\n```\n")
 	return b.String()
 }

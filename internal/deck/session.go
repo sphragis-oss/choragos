@@ -64,7 +64,8 @@ type entry struct {
 	gone          bool // tombstoned by a config reload; the index stays valid and is never reused
 	booted        bool
 	waiting       bool // last observed waiting-for-input state, for bell edge detection
-	gen           int  // bumped on restart; stale stream messages are dropped
+	waitingSince  time.Time
+	gen           int // bumped on restart; stale stream messages are dropped
 	startedAt     time.Time
 	lastActive    time.Time
 	bootLine      string // injected one-liner, kept for on-screen verification
@@ -188,17 +189,18 @@ type pendingGate struct {
 
 // taskEvent is one delegation-protocol event, shown on the task board.
 type taskEvent struct {
-	at       time.Time
-	kind     string // delegate | work-done
-	id       string
-	to       string
-	task     string
-	file     string // brief or report path attached to the event, if any
-	done     bool
-	doneAt   time.Time // delegate rows: when the matching work-done arrived
-	timedOut bool      // delegate rows: outlived the role's timeout before any work-done
-	round    int       // judge loop round this event belongs to; 0 = unjudged
-	score    string    // judge verdict ("6/10") once parsed
+	at        time.Time
+	kind      string // delegate | work-done
+	id        string
+	to        string
+	task      string
+	file      string // brief or report path attached to the event, if any
+	done      bool
+	doneAt    time.Time // delegate rows: when the matching work-done arrived
+	timedOut  bool      // delegate rows: outlived the role's timeout before any work-done
+	inputTold bool      // delegate rows: the orchestrator already heard this task is blocked on input
+	round     int       // judge loop round this event belongs to; 0 = unjudged
+	score     string    // judge verdict ("6/10") once parsed
 }
 
 // boardCap bounds the in-memory task history.
@@ -441,6 +443,11 @@ func (s *session) snapshotTask(id, role, label string) {
 
 // deliverDelegate hands an (approved) delegation to a worker: task file, board entry, PTY injection.
 func (s *session) deliverDelegate(e *entry, i int, cmd ipc.Command) string {
+	return s.deliverTask(e, i, cmd, e.role.Fresh)
+}
+
+// deliverTask is deliverDelegate with the respawn decided by the caller; retry rounds keep the builder's context.
+func (s *session) deliverTask(e *entry, i int, cmd ipc.Command, fresh bool) string {
 	s.taskSeq++
 	id := fmt.Sprintf("T%d", s.taskSeq)
 	task := cmd.Task
@@ -457,7 +464,7 @@ func (s *session) deliverDelegate(e *entry, i int, cmd ipc.Command) string {
 	if label == "" {
 		label = "brief: " + filepath.Base(cmd.Brief)
 	}
-	if e.role.Fresh {
+	if fresh {
 		// fresh roles start clean; attach the orchestrator's handoff when it exists
 		handoff := "handoff-" + sanitize(e.role.Name) + ".md"
 		if _, err := os.Stat(filepath.Join(contextDir, handoff)); err == nil {
@@ -471,7 +478,7 @@ func (s *session) deliverDelegate(e *entry, i int, cmd ipc.Command) string {
 	s.recordTask(taskEvent{at: time.Now(), kind: "delegate", id: id, to: e.role.Name, task: label, file: cmd.Brief})
 	s.snapshotTask(id, e.role.Name, label)
 	s.snapshotOwned(id)
-	if e.role.Fresh {
+	if fresh {
 		// clean context per task: respawn first, inject once the fresh pane boots
 		s.log().Info("fresh respawn", "id", id, "role", e.role.Name)
 		_ = e.pane.Close()
@@ -706,9 +713,43 @@ func (s *session) checkWaiting() {
 			}
 			s.runHook(s.cfg.UI.OnInput, e.role.Name, "")
 			s.focus(i) // surface whoever blocks on input
+			e.waitingSince = time.Now()
+			s.tellBlocked(e)
+		}
+		if !w && e.waiting {
+			s.log().Info("input answered", "role", e.role.Name, "waited", time.Since(e.waitingSince).Round(time.Second).String())
 		}
 		e.waiting = w
 	}
+}
+
+// tellBlocked tells the orchestrator once per open delegation that its worker waits on the user.
+func (s *session) tellBlocked(e *entry) {
+	if e.role.Start {
+		return
+	}
+	for i := len(s.board) - 1; i >= 0; i-- {
+		ev := &s.board[i]
+		if ev.kind != "delegate" || ev.to != e.role.Name || !ev.doneAt.IsZero() {
+			continue
+		}
+		if !ev.inputTold {
+			ev.inputTold = true
+			s.log().Info("blocked input reported", "role", e.role.Name, "id", ev.id)
+			s.adviseOrchestrator(fmt.Sprintf("[choragos] %s is blocked on a permission or input prompt during task %s and cannot continue until the user answers in its pane. Tell the user; do not re-delegate.", e.role.Name, ev.id))
+		}
+		return
+	}
+}
+
+// adviseOrchestrator injects an advisory line unless the start role shows a prompt the line would answer.
+func (s *session) adviseOrchestrator(line string) {
+	i := s.startIdx()
+	if i < 0 || i >= len(s.panes) || s.panes[i].exited || needsInput(s.panes[i]) {
+		s.log().Warn("orchestrator advisory dropped", "line", line)
+		return
+	}
+	injectLine(s.panes[i], line)
 }
 
 // togglePause freezes or resumes the focused role's process group.
@@ -788,6 +829,7 @@ func (s *session) checkTimeouts() {
 			s.bellFn()
 		}
 		s.runHook(s.cfg.UI.OnTimeout, ev.to, ev.task)
+		s.adviseOrchestrator(fmt.Sprintf("[choragos] Task %s delegated to %s has run past its %s limit with no work-done (timeout action: %s). Check on it or tell the user; do not re-delegate while it is in flight.", ev.id, ev.to, d, action))
 		if action == "restart" && !e.exited {
 			e.pane.Terminate() // SIGTERM; auto-restart takes over when restart = "on-failure"
 		}
@@ -811,7 +853,13 @@ func (s *session) bootPanes() {
 				continue
 			}
 			s.log().Info("boot", "role", e.role.Name, "start", e.role.Start)
-			s.injectBoot(e)
+			if e.pendingInject != "" {
+				// the task file repeats the role brief, so a fresh pane boots straight into its task
+				e.bootLine, e.pendingInject = e.pendingInject, ""
+				injectLine(e, e.bootLine)
+			} else {
+				s.injectBoot(e)
+			}
 			e.booted = true
 			e.bootSentAt = now
 			e.bootTries = 1

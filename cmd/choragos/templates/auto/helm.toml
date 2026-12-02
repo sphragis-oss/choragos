@@ -15,7 +15,8 @@ name = "coder"
 command = "claude"
 model = "opus"
 # workers skip your personal MCP servers (context hygiene); delete to inherit them
-args = ["--strict-mcp-config", "--permission-mode", "acceptEdits", "--allowedTools", "Bash(choragos work-done *)"]
+args = ["--strict-mcp-config", "--permission-mode", "acceptEdits", "--allowedTools", "Bash(choragos work-done *)", "Bash(helm dependency update *)", "Bash(helm unittest *)"]
+timeout = "45m"
 prompt_template = "Implement the requested chart change with helm unittest coverage for every template you add or change; a red test is the bug to fix, not to suppress. Run helm dependency update and helm unittest --failfast on the chart before reporting done."
 # deterministic gate over a root chart or a charts/<name> layout; narrow to one chart for a large monorepo
 check = 'for c in charts/*/ .; do [ -f "$c/Chart.yaml" ] || continue; helm dependency update "$c" && helm unittest --failfast "$c" || exit 1; done'

@@ -15,7 +15,8 @@ name = "coder"
 command = "claude"
 model = "opus"
 # workers skip your personal MCP servers (context hygiene); delete to inherit them
-args = ["--strict-mcp-config", "--permission-mode", "acceptEdits", "--allowedTools", "Bash(choragos work-done *)"]
+args = ["--strict-mcp-config", "--permission-mode", "acceptEdits", "--allowedTools", "Bash(choragos work-done *)", "Bash(terraform fmt *)", "Bash(terraform init -backend=false *)", "Bash(terraform validate *)"]
+timeout = "45m"
 prompt_template = "Implement the requested change in Terraform: variables ordered description, type, default, validation; for_each over count; moved blocks for renames; never apply. Run terraform fmt, init -backend=false, and validate before reporting done; a failing validate is the bug to fix, not to skip."
 # deterministic gate, needs no credentials; with backend access in the deck's env, prefer: terraform plan -input=false -lock=false
 check = "terraform fmt -check -recursive && terraform init -backend=false -input=false >/dev/null && terraform validate"
