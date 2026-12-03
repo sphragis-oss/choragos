@@ -1179,6 +1179,7 @@ var inputPrompts = []string{
 	"(y/n)",
 	"[y/n]",
 	"press enter to continue",
+	"enter continue · esc", // codex startup dialogs: folder trust (esc back), update (esc skip)
 }
 
 // needsInput reports whether the pane's visible screen shows a blocking prompt.

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Codex startup dialogs (folder trust, update) were not seen as prompts, so the boot line was typed into them and its Enter could accept the update; they now hold the boot like any other prompt.
+
 ## [0.24.3] - 2026-12-03
 
 Orchestrator notices that survive a prompt.
