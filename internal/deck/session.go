@@ -505,6 +505,7 @@ func (s *session) drainInject(e *entry) {
 		if !e.injectHeld {
 			e.injectHeld = true
 			s.log().Warn("injection held: pane shows a prompt", "role", e.role.Name, "queued", len(e.injectQ))
+			s.tellBlocked(e) // the prompt predates this task, so checkWaiting's edge never reports it
 		}
 		return
 	}

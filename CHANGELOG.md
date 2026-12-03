@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   dialog's default, "No, exit", and every claude role quit three seconds
   after `serve`. The role now waits, shown as waiting for input, until
   the dialog is answered in its pane.
+- A delegation that queues behind a prompt the worker was already
+  showing is reported to the orchestrator, like a prompt that appears
+  mid-task. Before, only `injection held` in `events.log` said so.
 
 ## [0.24.0] - 2026-12-03
 
