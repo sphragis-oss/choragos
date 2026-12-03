@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-03
+
+No silent drops: the deck tells the sender when it declines a command, closes a task whose worker went away, and stops typing over prompts.
+
 ### Changed
 - `delegate`, `work-done` and `roster add` exit non-zero with the deck's
   reason when the deck declines them: gateway down, a target role that
@@ -767,7 +771,8 @@ First-user UX batch, driven by live feedback from a team demo.
 - Sphragis gateway supervisor mapping LLM traffic implicitly into a local AI Act compliance layer.
 - `Orchestrator`, `Coder`, `Reviewer`, `Auditor`, and `Release` default crew setups via TOML config.
 
-[Unreleased]: https://github.com/sphragis-oss/choragos/compare/v0.23.0...HEAD
+[Unreleased]: https://github.com/sphragis-oss/choragos/compare/v0.24.0...HEAD
+[0.24.0]: https://github.com/sphragis-oss/choragos/compare/v0.23.0...v0.24.0
 [0.23.0]: https://github.com/sphragis-oss/choragos/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/sphragis-oss/choragos/compare/v0.21.0...v0.22.0
 [0.21.0]: https://github.com/sphragis-oss/choragos/compare/v0.20.0...v0.21.0
