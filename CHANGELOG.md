@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Troubleshooting: codex roles stopping at an approval prompt on every `work-done` or `delegate`, and the sandbox setting that removes it.
+
 ## [0.24.4] - 2026-12-03
 
 Boot waits at Codex startup dialogs.
