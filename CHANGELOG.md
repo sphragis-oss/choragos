@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.24.4] - 2026-12-03
+
+Boot waits at Codex startup dialogs.
+
 ### Fixed
 
 - Codex startup dialogs (folder trust, update) were not seen as prompts, so the boot line was typed into them and its Enter could accept the update; they now hold the boot like any other prompt.
@@ -815,7 +819,8 @@ First-user UX batch, driven by live feedback from a team demo.
 - Sphragis gateway supervisor mapping LLM traffic implicitly into a local AI Act compliance layer.
 - `Orchestrator`, `Coder`, `Reviewer`, `Auditor`, and `Release` default crew setups via TOML config.
 
-[Unreleased]: https://github.com/sphragis-oss/choragos/compare/v0.24.3...HEAD
+[Unreleased]: https://github.com/sphragis-oss/choragos/compare/v0.24.4...HEAD
+[0.24.4]: https://github.com/sphragis-oss/choragos/compare/v0.24.3...v0.24.4
 [0.24.3]: https://github.com/sphragis-oss/choragos/compare/v0.24.2...v0.24.3
 [0.24.2]: https://github.com/sphragis-oss/choragos/compare/v0.24.1...v0.24.2
 [0.24.1]: https://github.com/sphragis-oss/choragos/compare/v0.24.0...v0.24.1
