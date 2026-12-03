@@ -212,6 +212,43 @@ func TestBootWaitsForStartupPrompt(t *testing.T) {
 	}
 }
 
+func TestTimeoutShowsOnAttachAndRearmsOnResume(t *testing.T) {
+	w := toWireTasks([]taskEvent{{kind: "delegate", id: "T1", to: "coder", timedOut: true}})
+	if !fromWireTasks(w)[0].timedOut {
+		t.Fatal("an attached client must see the timeout flag")
+	}
+	m := newTestModel(nil)
+	m.applyResume(&Snapshot{Board: w})
+	if m.board[0].timedOut {
+		t.Fatal("resume must re-arm the timeout: it is the backstop for a worker the quit took")
+	}
+}
+
+func TestReportSpansARotationMidRun(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "events.log")
+	old := `time=2026-07-13T13:00:00Z level=INFO msg="deck starting" dir=/old` + "\n" +
+		`time=2026-07-13T13:10:00Z level=INFO msg="deck starting" dir=/run` + "\n" +
+		`time=2026-07-13T13:10:05Z level=INFO msg=delegate id=T1 from=orchestrator to=coder task=x` + "\n"
+	cur := `time=2026-07-13T13:11:05Z level=INFO msg=work-done id=T1 to=orchestrator done=false task=x` + "\n"
+	if err := os.WriteFile(path+".1", []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(cur), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	log, err := readEventLog(path, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(log, "dir=/run") || !strings.Contains(log, "msg=delegate") || strings.Contains(log, "dir=/old") {
+		t.Fatalf("the report must cover the whole last run and nothing before it:\n%s", log)
+	}
+	data, err := aggregateReport(log, path)
+	if err != nil || data.rows["coder"] == nil || data.rows["coder"].tasks != 1 {
+		t.Fatalf("the task delegated before the rotation must be counted: %v %+v", err, data.rows["coder"])
+	}
+}
+
 func TestBoardCapKeepsOpenDelegations(t *testing.T) {
 	m := newTestModel(nil)
 	m.recordTask(taskEvent{kind: "delegate", id: "T1", to: "coder"})

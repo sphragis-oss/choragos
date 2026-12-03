@@ -14,6 +14,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Desktop: board rows carry `lost` to the frontend. The board does not
   render it yet.
 
+### Fixed
+- `choragos report` covers a run whose `events.log` rotated mid-way: it
+  reads `events.log.1` when the current file holds no start marker.
+- An attached client shows `timeout` on a task that outlived its limit;
+  the flag was dropped on the way to the client. A resumed session still
+  re-arms the timeout, as the backstop for workers the quit took.
+
 ## [0.24.1] - 2026-12-03
 
 Two stalls found by running 0.24.0 with real claude roles: roles quitting at the trust dialog, and a queued delegation nobody heard about.

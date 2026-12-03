@@ -59,6 +59,12 @@ func readEventLog(path string, all bool) (string, error) {
 	if all {
 		return log, nil
 	}
+	if !strings.Contains(log, `msg="deck starting"`) {
+		// the run rotated mid-way: its start sits in the previous file
+		if prev, err := os.ReadFile(path + ".1"); err == nil {
+			log = string(prev) + log
+		}
+	}
 	if i := strings.LastIndex(log, `msg="deck starting"`); i >= 0 {
 		if j := strings.LastIndexByte(log[:i], '\n'); j >= 0 {
 			return log[j+1:], nil
