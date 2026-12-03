@@ -120,11 +120,15 @@ func TestAdvisoryNeverAnswersOrchestratorPrompt(t *testing.T) {
 	if !waitFor(func() bool { return needsInput(m.panes[0]) }) {
 		t.Fatal("orchestrator never showed the blocking prompt")
 	}
-	var buf strings.Builder
-	m.events = slog.New(slog.NewTextHandler(&buf, nil))
-	m.adviseOrchestrator("[choragos] ADVISORY-1")
+	m.injectOrchestrator("[choragos] ADVISORY-1")
 	time.Sleep(2 * injectEnterDelay)
-	if strings.Contains(m.panes[0].pane.Render(), "ADVISORY-1") || !strings.Contains(buf.String(), "advisory dropped") {
-		t.Fatalf("advisory must be dropped, not typed into a prompt: log=%q", buf.String())
+	m.drainInjects()
+	if strings.Contains(m.panes[0].pane.Render(), "ADVISORY-1") {
+		t.Fatal("advisory must not be typed into a prompt")
+	}
+	// the user answers; the held advisory then arrives instead of being lost
+	_ = m.panes[0].pane.Input([]byte(strings.Repeat("y\r", 16)))
+	if !waitFor(func() bool { m.drainInjects(); return strings.Contains(m.panes[0].pane.Render(), "ADVISORY-1") }) {
+		t.Fatalf("held advisory never reached the orchestrator:\n%q", m.panes[0].pane.Render())
 	}
 }

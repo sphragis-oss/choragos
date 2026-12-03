@@ -891,20 +891,10 @@ func (s *session) tellBlocked(e *entry) {
 		if !ev.inputTold {
 			ev.inputTold = true
 			s.log().Info("blocked input reported", "role", e.role.Name, "id", ev.id)
-			s.adviseOrchestrator(fmt.Sprintf("[choragos] %s is blocked on a permission or input prompt during task %s and cannot continue until the user answers in its pane. Tell the user; do not re-delegate.", e.role.Name, ev.id))
+			s.injectOrchestrator(fmt.Sprintf("[choragos] %s is blocked on a permission or input prompt during task %s and cannot continue until the user answers in its pane. Tell the user; do not re-delegate.", e.role.Name, ev.id))
 		}
 		return
 	}
-}
-
-// adviseOrchestrator injects an advisory line unless the start role shows a prompt the line would answer.
-func (s *session) adviseOrchestrator(line string) {
-	i := s.startIdx()
-	if i < 0 || i >= len(s.panes) || s.panes[i].exited || needsInput(s.panes[i]) {
-		s.log().Warn("orchestrator advisory dropped", "line", line)
-		return
-	}
-	s.inject(s.panes[i], line)
 }
 
 // togglePause freezes or resumes the focused role's process group.
@@ -984,7 +974,7 @@ func (s *session) checkTimeouts() {
 			s.bellFn()
 		}
 		s.runHook(s.cfg.UI.OnTimeout, ev.to, ev.task)
-		s.adviseOrchestrator(fmt.Sprintf("[choragos] Task %s delegated to %s has run past its %s limit with no work-done (timeout action: %s). Check on it or tell the user; do not re-delegate while it is in flight.", ev.id, ev.to, d, action))
+		s.injectOrchestrator(fmt.Sprintf("[choragos] Task %s delegated to %s has run past its %s limit with no work-done (timeout action: %s). Check on it or tell the user; do not re-delegate while it is in flight.", ev.id, ev.to, d, action))
 		if action == "restart" && !e.exited {
 			e.pane.Terminate() // SIGTERM; auto-restart takes over when restart = "on-failure"
 		}
