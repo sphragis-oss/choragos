@@ -42,8 +42,39 @@ The deck replies:
 {"status":"ok"}
 ```
 
-The ack means "delivered to the deck", not "the agent accepted it": routing
-happens asynchronously in the UI loop.
+or, when it declines the command:
+
+```json
+{"status":"refused","error":"no running role named ghost; nothing was delegated there"}
+```
+
+The ack carries the deck's routing verdict: `ok` means the command was
+routed (or held at a gate), `refused` means nothing happened and `error`
+says why. The CLI verbs exit non-zero on a refusal and print the reason,
+so the sending agent sees it. Refusals: the gateway is enforced and down
+(delegate and work-done alike; retry the same command later), a delegate
+target that does not exist or has exited (the other targets of the same
+command are still delivered), a work-done while the orchestrator is not
+running, and the sender rules below. `ok` still does not mean "the agent
+accepted it". A deck too busy to answer within 3 seconds acks `ok`.
+
+## Sender tokens
+
+The deck starts every role with `CHORAGOS_TOKEN`, a per-role value that
+changes with every deck process. The CLI verbs send it as `token`, and
+the deck uses it to tell who is talking:
+
+- `delegate` and `roster-add` are accepted from the start role only.
+- `work-done` with an `id` is accepted only from the role that task was
+  delegated to (the judge, for a judge round).
+- A token the deck does not know is refused.
+- No token at all is the operator: a human or a script running the verbs
+  outside any pane, allowed as before.
+
+This stops an agent from closing another role's task or delegating on
+its own by mistake. It is not a security boundary: agents run as your
+user and can unset the variable (see the
+[threat model](../SECURITY.md#threat-model)).
 
 ## Command schema
 
@@ -56,6 +87,7 @@ happens asynchronously in the UI loop.
 | `report` | string | work-done | Absolute path to a report file with the full outcome |
 | `done` | bool | work-done | Marks the whole assignment complete |
 | `id` | string | work-done | Task id echoed from the delegation, resolves the task-board entry |
+| `token` | string | all | Sender token from `$CHORAGOS_TOKEN`; empty means the operator |
 | `role_name` | string | roster-add | Proposed role name (letters, digits, `-`, `_`) |
 | `role_command` | string | roster-add | Agent CLI the role runs; must resolve on PATH |
 | `role_args` | string array | roster-add | Arguments for the command, in order |
@@ -96,7 +128,8 @@ written (or after 2 minutes), stamping the quit snapshot for
 ## What the deck does with a delegate
 
 1. Refuses the command outright if the sphragis gateway is enforced and
-   down (fail-closed): logged as `dispatch refused` in the event log.
+   down (fail-closed): logged as `dispatch refused` in the event log and
+   returned to the sender in the ack.
 2. If the target role has `approve = true`, holds the delegation in the
    deck's approval overlay (logged as `delegate gated`) until the user
    presses `y` (proceed with the steps below) or `n` (inject a rejection
@@ -110,6 +143,17 @@ written (or after 2 minutes), stamping the quit snapshot for
 5. Types `Read .choragos/worker-task-<role>.md for your task.` into the
    role's PTY, then a separate Enter. Full prompts travel as files because
    multi-line pastes do not submit reliably in agent TUIs.
+
+Every line the deck types into a running pane goes through a per-pane
+queue. A line waits while the pane shows a permission or input prompt
+(its Enter would answer the prompt), and two lines for the same pane are
+sent at least 400ms apart so they never merge. A held queue logs
+`injection held` once; a restarted role drops its queue.
+
+If the role's process exits or is restarted while the task is open, the
+deck closes the task as lost (`task lost` in the event log, `lost` on the
+task board) and tells the orchestrator to delegate again if needed. A
+lost judge round gates a human instead, like every other judge failure.
 
 For roles with `fresh = true` the deck respawns the role between steps 4
 and 5 and holds the injection until the fresh pane finishes booting, so
@@ -172,7 +216,9 @@ the loop itself and the orchestrator hears only outcomes:
   carrying the build (`version`), how the session runs (`mode=tui|server`),
   `os`, `go`, and the pid; a later `client attached` line names which
   client took the session (`app=cli|desktop`). A file over 5 MB rotates
-  to `events.log.1` on the next start.
+  to `events.log.1`, on start and while the deck runs; `choragos report`
+  reads `events.log` only, so a run that rotated mid-way is summarized
+  from the rotation on (pass `events.log.1` to see the earlier part).
 - `choragos report`: aggregates that log (or a saved copy passed as an
   argument) into a per-role table of tasks, completions, busy and average
   task time, first and last activity, and token usage; the token column
@@ -226,6 +272,7 @@ the loop itself and the orchestrator hears only outcomes:
   event for the role.
 - `.choragos/logs/<role>.log`: each role's plain-text transcript, one
   session per header line with the working directory and start time.
+  Over 20 MB it rotates to `<role>.log.1`.
   Lines are appended as they scroll off the live screen (every 15s), so
   long sessions survive in full; the live screen itself is flushed when
   the pane closes. A `--- transcript gap ---` marker means the screen
@@ -246,6 +293,7 @@ the loop itself and the orchestrator hears only outcomes:
 Every role's process is started with:
 
 - `CHORAGOS_SOCK`: the deck's control socket (see above).
+- `CHORAGOS_TOKEN`: the role's sender token (see Sender tokens).
 - The role's agent URL, only when the gateway is enabled, in the env
   var(s) named by the role's `base_url_env` (default
   `ANTHROPIC_BASE_URL`); it carries an `/agent/<role>` suffix so token

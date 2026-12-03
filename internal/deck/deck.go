@@ -224,14 +224,16 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case ipcMsg:
 		if msg.cmd.Cmd == "shutdown" {
+			msg.answer(nil)
 			m.closeAll()
 			return m, tea.Quit
 		}
 		if msg.cmd.Cmd == "handoff" {
+			msg.answer(nil)
 			m.startHandoff(msg.cmd.NextConfig)
 			return m, nil
 		}
-		m.applyCommand(msg.cmd)
+		msg.answer(m.applyCommand(msg.cmd))
 	case remoteEvMsg:
 		if msg.ev.Kind == "bye" {
 			m.bye = byeMessage(msg.ev.Reason)
@@ -278,6 +280,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.bootPanes()
 		m.checkWaiting()
+		m.drainInjects()
 		m.checkTimeouts()
 		m.maybeLogTokens()
 		m.publishMetrics()
@@ -753,12 +756,12 @@ func ensureGateway(cfg config.Sphragis) tea.Cmd {
 
 // applyCommand routes a socket command: reload converges the roster (with UI cleanup),
 // everything else goes to the core dispatcher.
-func (m *Model) applyCommand(cmd ipc.Command) {
+func (m *Model) applyCommand(cmd ipc.Command) error {
 	if cmd.Cmd == "reload" {
 		m.reloadConfig() // config convergence, not orchestration: allowed even with the gateway down
-		return
+		return nil
 	}
-	m.dispatch(cmd)
+	return m.dispatch(cmd)
 }
 
 // reloadConfig converges the roster on the config file and applies the UI effects:
@@ -1134,6 +1137,8 @@ func (m *Model) renderBoard(w, h int) string {
 			status = lipgloss.NewStyle().Foreground(lipgloss.Color("196")).Render(" timeout")
 		case ev.kind == "delegate" && ev.doneAt.IsZero():
 			status = lipgloss.NewStyle().Foreground(m.th.waiting).Render(" pending")
+		case ev.kind == "delegate" && ev.lost:
+			status = lipgloss.NewStyle().Foreground(lipgloss.Color("196")).Render(" lost")
 		case ev.kind == "delegate":
 			status = lipgloss.NewStyle().Foreground(m.th.working).Render(" ✓ " + ev.doneAt.Sub(ev.at).Round(time.Second).String())
 		case ev.kind == "work-done" && ev.done:

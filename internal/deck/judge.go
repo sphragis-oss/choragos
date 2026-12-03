@@ -164,7 +164,7 @@ func (s *session) deliverJudgeRound(loop *judgeLoop) {
 	s.recordTask(taskEvent{at: time.Now(), kind: "delegate", id: id, to: e.role.Name, task: label, file: loop.report, round: loop.round})
 	s.snapshotTask(id, e.role.Name, label)
 	s.snapshotOwned(id)
-	injectLine(e, line)
+	s.inject(e, line)
 	s.focus(i)
 	loop.phase = "judge"
 	s.loops[id] = loop
@@ -254,7 +254,7 @@ func (s *session) resolveFallback(g pendingGate, accept bool) {
 // notifyOrchestrator injects one line into the start role's pane.
 func (s *session) notifyOrchestrator(line string) {
 	if i := s.startIdx(); i >= 0 && i < len(s.panes) && !s.panes[i].exited {
-		injectLine(s.panes[i], line)
+		s.inject(s.panes[i], line)
 		s.focus(i)
 	}
 }

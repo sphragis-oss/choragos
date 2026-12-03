@@ -109,7 +109,8 @@ model = "sonnet"
 env_deny = ["AWS_*", "GITHUB_TOKEN"]
 ```
 
-`CHORAGOS_SOCK` (control socket) is always injected by choragos itself. When
+`CHORAGOS_SOCK` (control socket) and `CHORAGOS_TOKEN` (the role's sender
+token) are always injected by choragos itself. When
 the gateway is enabled, each role also gets its agent URL in the env var(s)
 named by `base_url_env` (default `ANTHROPIC_BASE_URL`), so non-Anthropic CLIs
 can be pointed at the same gateway:

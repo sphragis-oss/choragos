@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -29,6 +30,12 @@ func ioTimeout() time.Duration {
 // EnvSocket is the env var pointing a worker CLI at its deck's control socket.
 const EnvSocket = "CHORAGOS_SOCK"
 
+// EnvToken is the env var carrying a role's sender token; Send attaches it to every command.
+const EnvToken = "CHORAGOS_TOKEN" // #nosec G101 -- an env var name, not a credential
+
+// ErrRefused marks a command the deck received and declined; the wrapped text is the reason.
+var ErrRefused = errors.New("refused by the deck")
+
 // Command is one control message.
 type Command struct {
 	Cmd    string   `json:"cmd"` // "delegate", "work-done", "roster-add", "reload", or "handoff"
@@ -37,7 +44,8 @@ type Command struct {
 	Brief  string   `json:"brief,omitempty"`  // absolute path to a delegation brief file
 	Report string   `json:"report,omitempty"` // absolute path to a work-done report file
 	Done   bool     `json:"done,omitempty"`
-	ID     string   `json:"id,omitempty"` // task id assigned by the deck on delegate, echoed by work-done
+	ID     string   `json:"id,omitempty"`    // task id assigned by the deck on delegate, echoed by work-done
+	Token  string   `json:"token,omitempty"` // sender token from the role's env; empty means the operator
 	// roster-add proposal: the role spec the orchestrator asks to add
 	RoleName    string   `json:"role_name,omitempty"`
 	RoleCommand string   `json:"role_command,omitempty"`
@@ -139,8 +147,8 @@ func RemoveMeta() { _ = os.Remove(MetaPath()) }
 // Server accepts control commands and hands each to a callback.
 type Server struct{ ln net.Listener }
 
-// Serve listens on path (0600) and calls handle for every command received.
-func Serve(path string, handle func(Command)) (*Server, error) {
+// Serve listens on path (0600) and calls handle for every command; a non-nil error is acked as a refusal.
+func Serve(path string, handle func(Command) error) (*Server, error) {
 	_ = os.Remove(path) // clear a stale socket from a crashed run
 	ln, err := net.Listen("unix", path)
 	if err != nil {
@@ -152,7 +160,7 @@ func Serve(path string, handle func(Command)) (*Server, error) {
 	return s, nil
 }
 
-func (s *Server) accept(handle func(Command)) {
+func (s *Server) accept(handle func(Command) error) {
 	for {
 		conn, err := s.ln.Accept()
 		if err != nil {
@@ -162,26 +170,33 @@ func (s *Server) accept(handle func(Command)) {
 	}
 }
 
-func serveConn(conn net.Conn, handle func(Command)) {
+func serveConn(conn net.Conn, handle func(Command) error) {
 	defer func() { _ = conn.Close() }()
 	_ = conn.SetDeadline(time.Now().Add(ioTimeout()))
 	var cmd Command
 	if err := json.NewDecoder(conn).Decode(&cmd); err != nil {
 		return
 	}
-	handle(cmd)
-	_ = json.NewEncoder(conn).Encode(ack{Status: "ok"})
+	a := ack{Status: "ok"}
+	if err := handle(cmd); err != nil {
+		a = ack{Status: "refused", Error: err.Error()}
+	}
+	_ = json.NewEncoder(conn).Encode(a)
 }
 
 type ack struct {
 	Status string `json:"status"`
+	Error  string `json:"error,omitempty"`
 }
 
 // Close stops the server.
 func (s *Server) Close() error { return s.ln.Close() }
 
-// Send delivers one command to the deck listening at path and waits for its ack.
+// Send delivers one command to the deck listening at path; a refusal ack returns ErrRefused with the reason.
 func Send(path string, cmd Command) error {
+	if cmd.Token == "" {
+		cmd.Token = os.Getenv(EnvToken)
+	}
 	conn, err := net.Dial("unix", path)
 	if err != nil {
 		return err
@@ -193,5 +208,8 @@ func Send(path string, cmd Command) error {
 	}
 	var a ack
 	_ = json.NewDecoder(conn).Decode(&a) // best-effort ack; command is already delivered
+	if a.Status == "refused" {
+		return fmt.Errorf("%w: %s", ErrRefused, a.Error)
+	}
 	return nil
 }

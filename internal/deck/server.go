@@ -99,6 +99,7 @@ func RunServer(cfg config.Config, version string, snap *Snapshot) error {
 		case <-ticker.C:
 			s.bootPanes()
 			s.checkWaiting()
+			s.drainInjects()
 			s.checkTimeouts()
 			s.maybeLogTokens()
 			s.publishMetrics()
@@ -141,8 +142,10 @@ func (srv *server) handle(v any) bool {
 			srv.syncClient()
 		}
 	case ipcMsg:
+		var refusal error
 		switch msg.cmd.Cmd {
 		case "shutdown":
+			msg.answer(nil)
 			srv.sayBye("shutdown")
 			return true
 		case "handoff":
@@ -152,8 +155,9 @@ func (srv *server) handle(v any) bool {
 			s.reload(cw, ch)
 			srv.ensureTees()
 		default:
-			s.dispatch(msg.cmd)
+			refusal = s.dispatch(msg.cmd)
 		}
+		msg.answer(refusal)
 		srv.syncClient()
 	case usageMsg:
 		s.lastUsage = msg

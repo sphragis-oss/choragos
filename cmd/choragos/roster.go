@@ -43,7 +43,7 @@ func rosterAddCmd() *cobra.Command {
 			c := ipc.Command{Cmd: "roster-add", RoleName: name, RoleCommand: command,
 				RoleArgs: args, RoleModel: model, RolePrompt: promptT}
 			if err := ipc.Send(ipc.SocketPath(), c); err != nil {
-				return fmt.Errorf("roster add failed (is the deck running?): %w", err)
+				return sendErr("roster add", err)
 			}
 			cmd.Printf("proposed role %s; outcome lands in your pane\n", name)
 			return nil

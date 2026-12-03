@@ -25,7 +25,7 @@ func TestServeConnSilentClientTimesOut(t *testing.T) {
 	withTimeout(t, 200*time.Millisecond)
 	path := shortSocket(t)
 	got := make(chan Command, 1)
-	srv, err := Serve(path, func(c Command) { got <- c })
+	srv, err := Serve(path, func(c Command) error { got <- c; return nil })
 	if err != nil {
 		t.Fatalf("serve: %v", err)
 	}

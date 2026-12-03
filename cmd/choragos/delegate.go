@@ -3,6 +3,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -10,6 +11,14 @@ import (
 
 	"github.com/sphragis-oss/choragos/internal/ipc"
 )
+
+// sendErr words a failed verb: the deck's own refusal as is, anything else as an unreachable deck.
+func sendErr(verb string, err error) error {
+	if errors.Is(err, ipc.ErrRefused) {
+		return fmt.Errorf("%s %w", verb, err)
+	}
+	return fmt.Errorf("%s failed (is the deck running?): %w", verb, err)
+}
 
 func delegateCmd() *cobra.Command {
 	var (
@@ -37,7 +46,7 @@ func delegateCmd() *cobra.Command {
 				brief = abs
 			}
 			if err := ipc.Send(ipc.SocketPath(), ipc.Command{Cmd: "delegate", To: to, Task: task, Brief: brief}); err != nil {
-				return fmt.Errorf("delegate failed (is the deck running?): %w", err)
+				return sendErr("delegate", err)
 			}
 			cmd.Printf("delegated to %s\n", strings.Join(to, ", "))
 			return nil

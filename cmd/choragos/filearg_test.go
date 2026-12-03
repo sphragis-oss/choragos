@@ -73,7 +73,7 @@ func TestDelegateSendsAbsoluteBrief(t *testing.T) {
 	sock := filepath.Join("/tmp", "chg-brief-cli.sock")
 	t.Setenv(ipc.EnvSocket, sock)
 	got := make(chan ipc.Command, 1)
-	srv, err := ipc.Serve(sock, func(c ipc.Command) { got <- c })
+	srv, err := ipc.Serve(sock, func(c ipc.Command) error { got <- c; return nil })
 	if err != nil {
 		t.Fatal(err)
 	}

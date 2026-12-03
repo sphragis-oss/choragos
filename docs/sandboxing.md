@@ -52,6 +52,7 @@ exec docker run --rm -i \
   -v "$PWD:/ws" -w /ws \
   -v "$sockdir:$sockdir" \
   -e CHORAGOS_SOCK \
+  -e CHORAGOS_TOKEN \
   -e ANTHROPIC_API_KEY \
   your-agent-image claude "$@"
 ```

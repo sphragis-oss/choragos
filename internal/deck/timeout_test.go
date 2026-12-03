@@ -102,7 +102,8 @@ func TestTimeoutAndBlockedInputReachOrchestrator(t *testing.T) {
 	var buf strings.Builder
 	m.events = slog.New(slog.NewTextHandler(&buf, nil))
 	m.checkWaiting()
-	if !waitFor(func() bool { return strings.Contains(m.panes[0].pane.Render(), "during task T1") }) {
+	// the second advisory queues behind the first; the tick drains it
+	if !waitFor(func() bool { m.drainInjects(); return strings.Contains(m.panes[0].pane.Render(), "during task T1") }) {
 		t.Fatalf("blocked worker never reached the orchestrator:\n%q", m.panes[0].pane.Render())
 	}
 	// a flapping prompt must not tell the orchestrator twice for the same task
