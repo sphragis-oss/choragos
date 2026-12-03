@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.24.2] - 2026-12-03
+
+A whole report after a log rotation, the timeout flag on attached clients, and a troubleshooting entry for roles held at a prompt.
+
 ### Added
 - `docs/troubleshooting.md` covers a role that sits at "waiting for
   input": the claude trust dialog, permission prompts, and how
@@ -799,7 +803,8 @@ First-user UX batch, driven by live feedback from a team demo.
 - Sphragis gateway supervisor mapping LLM traffic implicitly into a local AI Act compliance layer.
 - `Orchestrator`, `Coder`, `Reviewer`, `Auditor`, and `Release` default crew setups via TOML config.
 
-[Unreleased]: https://github.com/sphragis-oss/choragos/compare/v0.24.1...HEAD
+[Unreleased]: https://github.com/sphragis-oss/choragos/compare/v0.24.2...HEAD
+[0.24.2]: https://github.com/sphragis-oss/choragos/compare/v0.24.1...v0.24.2
 [0.24.1]: https://github.com/sphragis-oss/choragos/compare/v0.24.0...v0.24.1
 [0.24.0]: https://github.com/sphragis-oss/choragos/compare/v0.23.0...v0.24.0
 [0.23.0]: https://github.com/sphragis-oss/choragos/compare/v0.22.0...v0.23.0
