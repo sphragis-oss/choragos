@@ -216,9 +216,9 @@ the loop itself and the orchestrator hears only outcomes:
   carrying the build (`version`), how the session runs (`mode=tui|server`),
   `os`, `go`, and the pid; a later `client attached` line names which
   client took the session (`app=cli|desktop`). A file over 5 MB rotates
-  to `events.log.1`, on start and while the deck runs; `choragos report`
-  reads `events.log` only, so a run that rotated mid-way is summarized
-  from the rotation on (pass `events.log.1` to see the earlier part).
+  to `events.log.1`, on start and while the deck runs; when the last
+  run started before the rotation, `choragos report` reads
+  `events.log.1` too, so the run is summarized whole.
 - `choragos report`: aggregates that log (or a saved copy passed as an
   argument) into a per-role table of tasks, completions, busy and average
   task time, first and last activity, and token usage; the token column

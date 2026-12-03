@@ -170,7 +170,7 @@ func (m *Model) applyRemoteEvent(ev wire.Event) {
 func fromWireTasks(in []wire.Task) []taskEvent {
 	out := make([]taskEvent, 0, len(in))
 	for _, w := range in {
-		ev := taskEvent{at: time.Unix(0, w.At), kind: w.Kind, id: w.ID, to: w.To, task: w.Task, file: w.File, done: w.Done, round: w.Round, score: w.Score, lost: w.Lost}
+		ev := taskEvent{at: time.Unix(0, w.At), kind: w.Kind, id: w.ID, to: w.To, task: w.Task, file: w.File, done: w.Done, round: w.Round, score: w.Score, lost: w.Lost, timedOut: w.TimedOut}
 		if w.DoneAt != 0 {
 			ev.doneAt = time.Unix(0, w.DoneAt)
 		}

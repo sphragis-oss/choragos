@@ -161,6 +161,9 @@ func tombstoneEntry(name string) *entry {
 func (s *session) applyResume(snap *Snapshot) {
 	s.taskSeq = snap.TaskSeq
 	s.board = fromWireTasks(snap.Board)
+	for i := range s.board {
+		s.board[i].timedOut = false // re-arm: the timeout is the backstop for tasks whose worker the quit took
+	}
 	s.gates = fromWireGates(snap.Gates)
 	s.layout = snap.Layout
 	s.log().Info("session resumed", "saved", snap.Saved.Format(time.RFC3339), "task_seq", s.taskSeq, "board", len(s.board), "gates", len(s.gates))
