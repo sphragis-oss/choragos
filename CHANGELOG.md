@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Timeout and blocked-worker notices to the orchestrator were dropped when its pane showed a prompt; they now wait in the injection queue and arrive once the prompt is answered.
+
 ## [0.24.2] - 2026-12-03
 
 A whole report after a log rotation, the timeout flag on attached clients, and a troubleshooting entry for roles held at a prompt.
