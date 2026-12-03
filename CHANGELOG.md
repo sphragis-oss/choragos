@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.24.1] - 2026-12-03
+
+Two stalls found by running 0.24.0 with real claude roles: roles quitting at the trust dialog, and a queued delegation nobody heard about.
+
 ### Fixed
 - The boot prompt is no longer typed into a startup dialog. In a folder
   claude does not trust yet, the injected Enter confirmed the trust
@@ -781,7 +785,8 @@ First-user UX batch, driven by live feedback from a team demo.
 - Sphragis gateway supervisor mapping LLM traffic implicitly into a local AI Act compliance layer.
 - `Orchestrator`, `Coder`, `Reviewer`, `Auditor`, and `Release` default crew setups via TOML config.
 
-[Unreleased]: https://github.com/sphragis-oss/choragos/compare/v0.24.0...HEAD
+[Unreleased]: https://github.com/sphragis-oss/choragos/compare/v0.24.1...HEAD
+[0.24.1]: https://github.com/sphragis-oss/choragos/compare/v0.24.0...v0.24.1
 [0.24.0]: https://github.com/sphragis-oss/choragos/compare/v0.23.0...v0.24.0
 [0.23.0]: https://github.com/sphragis-oss/choragos/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/sphragis-oss/choragos/compare/v0.21.0...v0.22.0
