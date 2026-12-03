@@ -16,6 +16,8 @@ command = "claude"
 model = "opus"
 # workers skip your personal MCP servers (context hygiene); delete to inherit them
 args = ["--strict-mcp-config", "--permission-mode", "acceptEdits", "--allowedTools", "Bash(choragos work-done *)"]
+# add your test command to the allowlist above, e.g. "Bash(make test *)", or the coder stops at a permission prompt
+timeout = "45m"
 prompt_template = "Implement the requested change. Run the project's tests before reporting done."
 
 [[roles]]

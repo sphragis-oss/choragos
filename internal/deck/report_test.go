@@ -207,3 +207,31 @@ func TestParseLogfmt(t *testing.T) {
 		t.Errorf("unterminated quote should stop parsing, got %q", kv["msg"])
 	}
 }
+
+func TestReportRetriesAndWaits(t *testing.T) {
+	const events = `time=2026-07-13T13:00:00.000+03:00 level=INFO msg="deck starting" roles=2 dir=/tmp/demo
+time=2026-07-13T13:00:01.000+03:00 level=INFO msg=delegate id=T1 from=orchestrator to=coder task="one" brief=""
+time=2026-07-13T13:00:05.000+03:00 level=INFO msg="waiting for input" role=coder
+time=2026-07-13T13:02:05.000+03:00 level=INFO msg="input answered" role=coder waited=2m0s
+time=2026-07-13T13:03:00.000+03:00 level=INFO msg=work-done id=T1 to=coder task="done"
+time=2026-07-13T13:03:01.000+03:00 level=INFO msg=delegate id=T2 from=orchestrator to=coder task="one" brief=""
+time=2026-07-13T13:03:01.000+03:00 level=INFO msg="judge retry" loop=T1 round=2 id=T2 builder=coder
+`
+	d, err := aggregateReport(events, "events.log")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := d.rows["coder"]
+	if r.retries != 1 || r.waits != 1 || r.waited != 2*time.Minute {
+		t.Fatalf("retries/waits/waited = %d/%d/%s, want 1/1/2m0s", r.retries, r.waits, r.waited)
+	}
+	var sb strings.Builder
+	if err := writeReportJSON(&sb, events, "events.log"); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"retries": 1`, `"input_waits": 1`, `"input_waited_seconds": 120`} {
+		if !strings.Contains(sb.String(), want) {
+			t.Errorf("report JSON missing %s:\n%s", want, sb.String())
+		}
+	}
+}

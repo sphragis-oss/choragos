@@ -7,6 +7,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-02
+
+Fewer silent stalls and fewer wasted rounds: a worker stuck on a prompt or past its timeout is reported to the orchestrator, and a retry fixes the last attempt instead of redoing it.
+
+### Added
+- `report` shows `RETRIES`, `WAITS` and `WAITED` per role, and
+  `report --json` gains `retries`, `input_waits` and
+  `input_waited_seconds`: check and judge retry rounds, and the times
+  and the time a role sat on a permission or input prompt. The deck
+  logs `input answered` when a prompt clears.
+
+### Changed
+- The orchestrator is told, once per task, when a worker blocks on a
+  permission or input prompt, and when a delegation outlives its
+  `timeout`. Both lines are dropped when the orchestrator itself shows
+  a prompt, so they never answer it.
+- Check and judge retry rounds ask for an in-place fix of the blocking
+  points, and no longer respawn a `fresh` builder mid-loop.
+- The judge writes `Blocking` and `Nits` lists and scores the blocking
+  points only; on a re-review it is handed its previous verdict.
+- A `fresh` pane boots straight into its held task instead of reading
+  the idle brief first.
+- Shipped templates: the `--auto` language templates allowlist the
+  build, lint and test commands their coder prompt asks for, and coder
+  roles carry `timeout = "45m"`.
+
+### Fixed
+- Shipped claude roles allowlist the protocol verbs, so `delegate` and
+  `work-done` no longer stop at a permission prompt. (#238)
+- Checkpoints snapshot when `.choragos` is gitignored. (#240)
+- `doctor` warns when a claude judge cannot write its verdict. (#241)
+
 ## [0.22.0] - 2026-09-14
 
 See the run while it runs: a Prometheus endpoint on the live deck, so the numbers `report` prints afterwards are scrapeable during the session.
@@ -710,7 +742,8 @@ First-user UX batch, driven by live feedback from a team demo.
 - Sphragis gateway supervisor mapping LLM traffic implicitly into a local AI Act compliance layer.
 - `Orchestrator`, `Coder`, `Reviewer`, `Auditor`, and `Release` default crew setups via TOML config.
 
-[Unreleased]: https://github.com/sphragis-oss/choragos/compare/v0.22.0...HEAD
+[Unreleased]: https://github.com/sphragis-oss/choragos/compare/v0.23.0...HEAD
+[0.23.0]: https://github.com/sphragis-oss/choragos/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/sphragis-oss/choragos/compare/v0.21.0...v0.22.0
 [0.21.0]: https://github.com/sphragis-oss/choragos/compare/v0.20.0...v0.21.0
 [0.20.0]: https://github.com/sphragis-oss/choragos/compare/v0.19.0...v0.20.0

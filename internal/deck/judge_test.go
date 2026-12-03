@@ -320,3 +320,25 @@ func TestRenderJudgeGateAndBoard(t *testing.T) {
 		t.Errorf("board missing round/score:\n%q", board)
 	}
 }
+
+func TestRetryRoundKeepsFreshBuilderAndHandsJudgeItsVerdict(t *testing.T) {
+	panes := startJudgePanes(t, config.Role{Name: "coder", Command: "cat", Judge: "reviewer", Fresh: true})
+	m := newTestModel(panes)
+	m.dispatch(ipc.Command{Cmd: "delegate", To: []string{"coder"}, Task: "KEEP-1"})
+	gen := m.panes[1].gen
+	m.dispatch(ipc.Command{Cmd: "work-done", ID: "T1", Task: "attempt 1"})
+	first := verdictFile(t, "3/10")
+	m.dispatch(ipc.Command{Cmd: "work-done", ID: "T2", Task: "judged", Report: first})
+	if m.panes[1].gen != gen {
+		t.Fatal("a retry round must keep the builder's pane, not respawn it")
+	}
+	body, err := os.ReadFile(filepath.Join(".choragos", "worker-task-coder.md"))
+	if err != nil || !strings.Contains(string(body), "do not start over") {
+		t.Fatalf("retry task must ask for an in-place fix: err=%v body=%q", err, body)
+	}
+	m.dispatch(ipc.Command{Cmd: "work-done", ID: "T3", Task: "attempt 2"})
+	body, err = os.ReadFile(filepath.Join(".choragos", "judge-task-reviewer.md"))
+	if err != nil || !strings.Contains(string(body), "Your previous verdict: read "+first) {
+		t.Fatalf("round 2 judge task must point at the round 1 verdict: err=%v body=%q", err, body)
+	}
+}

@@ -68,8 +68,11 @@ The existing work-done report mechanism is the channel instead:
   VERDICT: <n>/10
   ```
 
-  where `<n>` is an integer 0-10. Everything after that line is free
-  text critique, fed to the builder on retry.
+  where `<n>` is an integer 0-10. Everything after that line is the
+  critique, fed to the builder on retry: a `Blocking` list and a `Nits`
+  list, scored on the blocking points only. On a re-review the judge is
+  handed its previous verdict and asked to confirm those points before
+  raising new ones.
 - Parsing is strict: one regex-free prefix check on one line of a file
   choragos wrote the path for. Anything else (missing line, prose
   around it, score out of range, unreadable file, work-done without

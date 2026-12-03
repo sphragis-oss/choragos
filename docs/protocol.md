@@ -113,8 +113,10 @@ written (or after 2 minutes), stamping the quit snapshot for
 
 For roles with `fresh = true` the deck respawns the role between steps 4
 and 5 and holds the injection until the fresh pane finishes booting, so
-every task (including judge retry rounds) starts with clean agent
-context; the task file carries everything the new process needs. If the
+every task starts with clean agent context; the task file carries
+everything the new process needs, so the fresh pane boots straight into
+it. Check and judge retry rounds keep the pane: the builder fixes its
+own attempt in place. If the
 orchestrator maintains `.choragos/handoff-<role>.md` (its boot context
 asks it to, per fresh role), the task file also points the fresh worker
 at that handoff, carrying decisions and gotchas across respawns.
@@ -197,6 +199,9 @@ the loop itself and the orchestrator hears only outcomes:
         "role": "coder",
         "tasks": 2,
         "done": 1,
+        "retries": 0,
+        "input_waits": 0,
+        "input_waited_seconds": 0,
         "busy_seconds": 60,
         "avg_seconds": 60,
         "first": "2026-07-13T13:13:39.636+03:00",
@@ -209,6 +214,9 @@ the loop itself and the orchestrator hears only outcomes:
   }
   ```
 
+  `retries` counts check and judge retry rounds delivered to the role,
+  `input_waits` and `input_waited_seconds` the times and the time it sat
+  on a permission or input prompt.
   `tokens` is null for roles the gateway never reported (or with the
   gateway off), `busy_seconds`/`avg_seconds` are null with no completed
   tasks, `first`/`last` are null for roles that never showed activity,

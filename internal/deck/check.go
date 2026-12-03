@@ -124,5 +124,5 @@ func (s *session) finishCheck(msg checkMsg) {
 	}
 	loop.round++
 	loop.phase = "build"
-	s.deliverRetryRound(loop, builder, fmt.Sprintf("Your previous attempt failed the check command (exit %d). Read %s for its output, fix the cause, and redo the task.", msg.exit, msg.file))
+	s.deliverRetryRound(loop, builder, fmt.Sprintf("Your previous attempt failed the check command (exit %d). Read %s for its output and fix the cause in place; keep what already works and do not start over.", msg.exit, msg.file))
 }

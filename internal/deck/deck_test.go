@@ -2061,6 +2061,9 @@ func TestFreshDelegationRespawnsAndDelivers(t *testing.T) {
 	}) {
 		t.Fatal("task line not injected into the fresh pane")
 	}
+	if strings.Contains(m.panes[1].pane.Render(), "coder-brief.md") {
+		t.Fatal("a fresh pane with a task waiting must boot straight into it, not the idle brief")
+	}
 	// a second delegation respawns again: clean context per task, not per session
 	m.resolveTask("T1")
 	gen = m.panes[1].gen

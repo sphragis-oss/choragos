@@ -15,7 +15,8 @@ name = "coder"
 command = "claude"
 model = "opus"
 # workers skip your personal MCP servers (context hygiene); delete to inherit them
-args = ["--strict-mcp-config", "--permission-mode", "acceptEdits", "--allowedTools", "Bash(choragos work-done *)"]
+args = ["--strict-mcp-config", "--permission-mode", "acceptEdits", "--allowedTools", "Bash(choragos work-done *)", "Bash(ruff *)", "Bash(flake8 *)", "Bash(pytest *)", "Bash(python -m pytest *)"]
+timeout = "45m"
 prompt_template = "Implement the requested change in modern Python: type hints, f-strings, pathlib, and the project's existing style. Run the project's linter (ruff or flake8) and pytest before reporting done."
 
 [[roles]]

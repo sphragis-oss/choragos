@@ -86,3 +86,44 @@ func TestToWireTasksCarriesTimeout(t *testing.T) {
 		t.Fatalf("wire task = %+v, want TimedOut", w)
 	}
 }
+
+func TestTimeoutAndBlockedInputReachOrchestrator(t *testing.T) {
+	m := newTestModel(startCatPanes(t, "orchestrator", "coder"))
+	m.panes[1].role.Timeout = "10ms"
+	m.recordTask(expiredDelegate("coder"))
+	m.checkTimeouts()
+	if !waitFor(func() bool { return strings.Contains(m.panes[0].pane.Render(), "Task T1 delegated to coder") }) {
+		t.Fatalf("timeout never reached the orchestrator:\n%q", m.panes[0].pane.Render())
+	}
+	_ = m.panes[1].pane.Input([]byte("Do you want to proceed? (y/n)\r"))
+	if !waitFor(func() bool { return needsInput(m.panes[1]) }) {
+		t.Fatal("coder never showed the blocking prompt")
+	}
+	var buf strings.Builder
+	m.events = slog.New(slog.NewTextHandler(&buf, nil))
+	m.checkWaiting()
+	if !waitFor(func() bool { return strings.Contains(m.panes[0].pane.Render(), "during task T1") }) {
+		t.Fatalf("blocked worker never reached the orchestrator:\n%q", m.panes[0].pane.Render())
+	}
+	// a flapping prompt must not tell the orchestrator twice for the same task
+	m.panes[1].waiting = false
+	m.checkWaiting()
+	if n := strings.Count(buf.String(), "blocked input reported"); n != 1 {
+		t.Fatalf("orchestrator told %d times, want once: %q", n, buf.String())
+	}
+}
+
+func TestAdvisoryNeverAnswersOrchestratorPrompt(t *testing.T) {
+	m := newTestModel(startCatPanes(t, "orchestrator", "coder"))
+	_ = m.panes[0].pane.Input([]byte("Do you want to proceed? (y/n)\r"))
+	if !waitFor(func() bool { return needsInput(m.panes[0]) }) {
+		t.Fatal("orchestrator never showed the blocking prompt")
+	}
+	var buf strings.Builder
+	m.events = slog.New(slog.NewTextHandler(&buf, nil))
+	m.adviseOrchestrator("[choragos] ADVISORY-1")
+	time.Sleep(2 * injectEnterDelay)
+	if strings.Contains(m.panes[0].pane.Render(), "ADVISORY-1") || !strings.Contains(buf.String(), "advisory dropped") {
+		t.Fatalf("advisory must be dropped, not typed into a prompt: log=%q", buf.String())
+	}
+}

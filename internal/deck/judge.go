@@ -27,6 +27,7 @@ type judgeLoop struct {
 	phase    string      // "build" | "check" | "judge"
 	report   string      // latest report path: builder's in judge phase, judge's on fallback
 	checkLog string      // passing check's output path; empty when no check ran
+	prev     string      // the judge's last failing verdict path, handed back on the re-review
 }
 
 // verdictCap bounds the judge report read; the VERDICT line must lead the file.
@@ -156,7 +157,7 @@ func (s *session) deliverJudgeRound(loop *judgeLoop) {
 		task = strings.TrimSpace("Read " + loop.cmd.Brief + " for the full brief.\n\n" + task)
 	}
 	file := "judge-task-" + sanitize(e.role.Name) + ".md"
-	line := writeContext(file, prompt.JudgeTask(e.role, task, loop.report, loop.checkLog, verdictFile, id, builder.role.JudgePassScore(), s.cfg.OwnedFiles()),
+	line := writeContext(file, prompt.JudgeTask(e.role, task, loop.report, loop.checkLog, loop.prev, verdictFile, id, builder.role.JudgePassScore(), s.cfg.OwnedFiles()),
 		"Read "+filepath.Join(contextDir, file)+" for your task.")
 	label := fmt.Sprintf("judge %s round %d", loop.origID, loop.round)
 	s.log().Info("delegate", "id", id, "from", "choragos", "to", e.role.Name, "task", label, "loop", loop.origID, "round", loop.round)
@@ -202,7 +203,8 @@ func (s *session) scoreVerdict(loop *judgeLoop, cmd ipc.Command) {
 	}
 	loop.round++
 	loop.phase = "build"
-	s.deliverRetryRound(loop, builder, fmt.Sprintf("Your previous attempt scored %s, below the passing score of %d. Read %s for the judge's critique, address every point, and redo the task.",
+	loop.prev = cmd.Report
+	s.deliverRetryRound(loop, builder, fmt.Sprintf("Your previous attempt scored %s, below the passing score of %d. Read %s for the judge's critique and fix its blocking points in place; keep what already works and do not start over.",
 		scoreStr, builder.role.JudgePassScore(), loop.report))
 }
 
@@ -217,9 +219,9 @@ func (s *session) deliverRetryRound(loop *judgeLoop, builder *entry, why string)
 		Task:  why + "\n\nOriginal task:\n" + loop.cmd.Task,
 		Brief: loop.cmd.Brief,
 	}
-	id := s.deliverDelegate(e, i, retry)
+	id := s.deliverTask(e, i, retry, false)
 	s.annotateTask(id, loop.round, "")
-	s.log().Info("judge retry", "loop", loop.origID, "round", loop.round, "id", id)
+	s.log().Info("judge retry", "loop", loop.origID, "round", loop.round, "id", id, "builder", loop.builder)
 	s.loops[id] = loop
 }
 
