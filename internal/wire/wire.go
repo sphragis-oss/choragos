@@ -82,6 +82,8 @@ type Task struct {
 	Score  string `json:"sc,omitempty"` // judge verdict once parsed, e.g. "6/10"
 	// delegate rows: outlived the role's timeout before any work-done
 	TimedOut bool `json:"tm,omitempty"`
+	// delegate rows: closed because the role's process went away, not by a work-done
+	Lost bool `json:"lo,omitempty"`
 }
 
 // Gate mirrors one pending approval gate.

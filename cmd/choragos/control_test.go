@@ -40,7 +40,7 @@ func runCLI(t *testing.T, cmd *cobra.Command, args []string) (string, error) {
 func fakeDeck(t *testing.T, sock string) chan ipc.Command {
 	t.Helper()
 	got := make(chan ipc.Command, 8)
-	srv, err := ipc.Serve(sock, func(c ipc.Command) { got <- c })
+	srv, err := ipc.Serve(sock, func(c ipc.Command) error { got <- c; return nil })
 	if err != nil {
 		t.Fatal(err)
 	}

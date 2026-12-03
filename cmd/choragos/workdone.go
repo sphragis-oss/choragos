@@ -35,7 +35,7 @@ func workDoneCmd() *cobra.Command {
 				report = abs
 			}
 			if err := ipc.Send(ipc.SocketPath(), ipc.Command{Cmd: "work-done", Task: task, Report: report, Done: done, ID: id}); err != nil {
-				return fmt.Errorf("work-done failed (is the deck running?): %w", err)
+				return sendErr("work-done", err)
 			}
 			cmd.Println("reported to orchestrator")
 			return nil

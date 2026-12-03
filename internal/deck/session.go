@@ -8,6 +8,10 @@ package deck
 
 import (
 	"cmp"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -20,6 +24,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/sphragis-oss/choragos/internal/checkpoint"
@@ -54,8 +59,36 @@ type frameMsg struct{ idx, gen int }
 // paneClosedMsg signals a role's process exited; gen guards against a restarted role's stale stream.
 type paneClosedMsg struct{ idx, gen int }
 
-// ipcMsg carries a control command from the unix socket into the update loop.
-type ipcMsg struct{ cmd ipc.Command }
+// ipcMsg carries a control command from the unix socket into the update loop; reply returns its verdict.
+type ipcMsg struct {
+	cmd   ipc.Command
+	reply chan error
+}
+
+// answer hands the loop's verdict back to the waiting verb; nil-safe for messages built without a reply.
+func (m ipcMsg) answer(err error) {
+	if m.reply != nil {
+		m.reply <- err
+	}
+}
+
+// ipcReplyWait bounds the wait for the loop's verdict, inside the 5s exchange deadline.
+const ipcReplyWait = 3 * time.Second
+
+// handleIPC hands a socket command to the loop and waits for its verdict; a slow loop acks as delivered.
+func (s *session) handleIPC(c ipc.Command) error {
+	if s.notify == nil {
+		return nil
+	}
+	reply := make(chan error, 1)
+	s.send(ipcMsg{cmd: c, reply: reply})
+	select {
+	case err := <-reply:
+		return err
+	case <-time.After(ipcReplyWait):
+		return nil
+	}
+}
 
 type entry struct {
 	role          config.Role
@@ -75,8 +108,11 @@ type entry struct {
 	restarts      int  // auto-restarts consumed; reset by a manual restart
 	paused        bool // process group SIGSTOPped via prefix+p; resume credits timeouts
 	pausedAt      time.Time
-	pendingInject string // task line held until a fresh-respawned pane finishes booting
-	overBudget    bool   // budget action fired; re-arms when a reload raises the cap
+	pendingInject string   // task line held until a fresh-respawned pane finishes booting
+	overBudget    bool     // budget action fired; re-arms when a reload raises the cap
+	injectQ       []string // lines waiting for the pane to be free of a prompt and of the previous line
+	injectHeld    bool     // a held queue was already logged; cleared when it drains
+	lastInject    time.Time
 	// screen caches keyed by the pane's write sequence, so idle panes cost nothing per frame
 	renderSeq   uint64
 	renderPane  *pane.Pane
@@ -198,6 +234,7 @@ type taskEvent struct {
 	done      bool
 	doneAt    time.Time // delegate rows: when the matching work-done arrived
 	timedOut  bool      // delegate rows: outlived the role's timeout before any work-done
+	lost      bool      // delegate rows: closed because the role's process went away, not by a work-done
 	inputTold bool      // delegate rows: the orchestrator already heard this task is blocked on input
 	round     int       // judge loop round this event belongs to; 0 = unjudged
 	score     string    // judge verdict ("6/10") once parsed
@@ -211,8 +248,13 @@ func (s *session) recordTask(ev taskEvent) {
 		bump(&s.metrics.tasks, ev.to)
 	}
 	s.board = append(s.board, ev)
-	if len(s.board) > boardCap {
-		s.board = s.board[len(s.board)-boardCap:]
+	// evict oldest first, but never an open delegation: its work-done and timeout still need the row
+	for i := 0; len(s.board) > boardCap && i < len(s.board); {
+		if old := s.board[i]; old.kind == "delegate" && old.doneAt.IsZero() {
+			i++
+			continue
+		}
+		s.board = slices.Delete(s.board, i, i+1)
 	}
 	s.saveSnapshot()
 }
@@ -261,7 +303,7 @@ func (s *session) start(cw, ch int) error {
 	}
 	s.events, s.eventsC = newEventLog()
 	s.socket = ipc.SocketPath()
-	srv, err := ipc.Serve(s.socket, func(c ipc.Command) { s.send(ipcMsg{cmd: c}) })
+	srv, err := ipc.Serve(s.socket, s.handleIPC)
 	if err != nil {
 		return fmt.Errorf("ipc serve: %w", err)
 	}
@@ -327,18 +369,49 @@ func (s *session) watchPane(e *entry, idx int) {
 	}()
 }
 
+// sender resolves a command's token to its role; empty is the operator, who runs verbs outside any pane.
+func (s *session) sender(token string) (string, error) {
+	if token == "" {
+		return "", nil
+	}
+	for _, e := range s.panes {
+		if !e.gone && hmac.Equal([]byte(roleToken(e.role.Name)), []byte(token)) {
+			return e.role.Name, nil
+		}
+	}
+	return "", errors.New("unknown sender token; run the verb from a pane of this deck")
+}
+
+// directs reports whether sender may delegate and propose roles: the operator or the start role.
+func (s *session) directs(sender string) bool {
+	return sender == "" || sender == s.panes[s.startIdx()].role.Name
+}
+
 // dispatch routes a control command to its pane: delegate to a worker, work-done to the orchestrator.
-func (s *session) dispatch(cmd ipc.Command) {
+// A non-nil error is the refusal the sending verb reports.
+func (s *session) dispatch(cmd ipc.Command) error {
 	if s.gatewayBlocked() {
 		s.log().Warn("dispatch refused: gateway down", "cmd", cmd.Cmd, "to", strings.Join(cmd.To, ","))
-		return // fail closed: no gateway, no orchestration
+		return errors.New("the gateway is down and enforcement is fail-closed; retry once it is back") // no gateway, no orchestration
+	}
+	sender, err := s.sender(cmd.Token)
+	cmd.Token = "" // never kept in gates or snapshots
+	if err != nil {
+		s.log().Warn("dispatch refused: unknown sender", "cmd", cmd.Cmd)
+		return err
 	}
 	switch cmd.Cmd {
 	case "delegate":
+		if !s.directs(sender) {
+			s.log().Warn("delegate refused: sender is not the orchestrator", "from", sender)
+			return fmt.Errorf("only the orchestrator delegates; %s reports with work-done", sender)
+		}
+		var refused []string
 		for _, name := range cmd.To {
 			e, i := s.findRole(name)
 			if e == nil || e.exited {
 				s.log().Warn("delegate target unavailable", "to", name)
+				refused = append(refused, name)
 				continue
 			}
 			if e.paused {
@@ -357,40 +430,123 @@ func (s *session) dispatch(cmd ipc.Command) {
 			id := s.deliverDelegate(e, i, cmd)
 			s.maybeStartLoop(id, e, cmd)
 		}
+		if len(refused) > 0 {
+			return fmt.Errorf("no running role named %s; nothing was delegated there", strings.Join(refused, ", "))
+		}
 	case "roster-add":
+		if !s.directs(sender) {
+			s.log().Warn("roster add refused: sender is not the orchestrator", "from", sender)
+			return fmt.Errorf("only the orchestrator proposes roles, not %s", sender)
+		}
 		s.rosterAdd(cmd)
 	case "work-done":
+		if owner := s.delegateRole(cmd.ID); sender != "" && owner != "" && owner != sender {
+			s.log().Warn("work-done refused: task belongs to another role", "id", cmd.ID, "from", sender, "owner", owner)
+			return fmt.Errorf("task %s was delegated to %s, not %s; report your own task id", cmd.ID, owner, sender)
+		}
 		s.maybeCommitWorktree(cmd) // judge revise rounds commit too, so this precedes the loop
 		if s.handleJudgedDone(cmd) {
-			return // a judge loop owns this id; the orchestrator hears only loop outcomes
+			return nil // a judge loop owns this id; the orchestrator hears only loop outcomes
 		}
 		i := s.startIdx()
-		if i >= 0 && i < len(s.panes) && !s.panes[i].exited {
-			summary := singleLine(cmd.Task)
-			if summary == "" {
-				summary = "see report"
-			}
-			line := "A worker reports: " + summary
-			if cmd.Report != "" {
-				line += " Full report: read " + cmd.Report
-			}
-			s.log().Info("work-done", "id", cmd.ID, "to", s.panes[i].role.Name, "done", cmd.Done, "task", summary, "report", cmd.Report)
-			s.recordTask(taskEvent{at: time.Now(), kind: "work-done", id: cmd.ID, to: s.panes[i].role.Name, task: summary, file: cmd.Report, done: cmd.Done})
-			s.resolveTask(cmd.ID)
-			role := s.delegateRole(cmd.ID)
-			if role != "" {
-				if reason := s.ownershipReason(cmd.ID, role); reason != "" {
-					s.gateOwnership(cmd, role, reason)
-					return // the orchestrator hears the outcome only after the user rules
-				}
-			}
-			injectLine(s.panes[i], line)
-			s.focus(i)
-			if role != "" {
-				s.queueMerge(role, cmd.ID)
+		if i < 0 || i >= len(s.panes) || s.panes[i].exited {
+			s.log().Warn("work-done refused: orchestrator not running", "id", cmd.ID)
+			return errors.New("the orchestrator is not running; report again once it is back")
+		}
+		summary := singleLine(cmd.Task)
+		if summary == "" {
+			summary = "see report"
+		}
+		line := "A worker reports: " + summary
+		if cmd.Report != "" {
+			line += " Full report: read " + cmd.Report
+		}
+		s.log().Info("work-done", "id", cmd.ID, "to", s.panes[i].role.Name, "done", cmd.Done, "task", summary, "report", cmd.Report)
+		s.recordTask(taskEvent{at: time.Now(), kind: "work-done", id: cmd.ID, to: s.panes[i].role.Name, task: summary, file: cmd.Report, done: cmd.Done})
+		s.resolveTask(cmd.ID)
+		role := s.delegateRole(cmd.ID)
+		if role != "" {
+			if reason := s.ownershipReason(cmd.ID, role); reason != "" {
+				s.gateOwnership(cmd, role, reason)
+				return nil // the orchestrator hears the outcome only after the user rules
 			}
 		}
+		s.inject(s.panes[i], line)
+		s.focus(i)
+		if role != "" {
+			s.queueMerge(role, cmd.ID)
+		}
 	}
+	return nil
+}
+
+// injectGap spaces queued lines so one line's delayed Enter never submits the next.
+const injectGap = 2 * injectEnterDelay
+
+// inject queues one line for a pane and sends it at once when nothing holds it.
+func (s *session) inject(e *entry, line string) {
+	e.injectQ = append(e.injectQ, line)
+	s.drainInject(e)
+}
+
+// drainInject sends the oldest queued line unless the pane shows a prompt (Enter would answer it) or just took a line.
+func (s *session) drainInject(e *entry) {
+	if len(e.injectQ) == 0 {
+		return
+	}
+	if e.exited {
+		e.injectQ = nil
+		return
+	}
+	if time.Since(e.lastInject) < injectGap {
+		return
+	}
+	if needsInput(e) {
+		if !e.injectHeld {
+			e.injectHeld = true
+			s.log().Warn("injection held: pane shows a prompt", "role", e.role.Name, "queued", len(e.injectQ))
+		}
+		return
+	}
+	e.injectHeld = false
+	line := e.injectQ[0]
+	e.injectQ = e.injectQ[1:]
+	e.lastInject = time.Now()
+	injectLine(e, line)
+}
+
+// drainInjects gives every pane's queue one turn per tick.
+func (s *session) drainInjects() {
+	for _, e := range s.panes {
+		s.drainInject(e)
+	}
+}
+
+// loseTasks closes a role's open delegations once its process went away; the orchestrator hears which.
+func (s *session) loseTasks(role, why string) {
+	var ids []string
+	for i := range s.board {
+		ev := &s.board[i]
+		if ev.kind != "delegate" || ev.to != role || !ev.doneAt.IsZero() {
+			continue
+		}
+		ev.doneAt, ev.lost = time.Now(), true
+		delete(s.ownSnaps, ev.id)
+		loop := s.loops[ev.id]
+		delete(s.loops, ev.id)
+		s.log().Warn("task lost", "id", ev.id, "role", role, "why", why)
+		if loop != nil && loop.phase == "judge" {
+			s.fallbackGate(loop, "judge exited") // judge rounds fail closed to a human, never to the orchestrator
+			continue
+		}
+		ids = append(ids, ev.id)
+	}
+	if len(ids) == 0 {
+		return
+	}
+	s.saveSnapshot()
+	s.injectOrchestrator(fmt.Sprintf("[choragos] Task %s delegated to %s is lost: %s before any work-done, so its work may be partial. Delegate again if it is still needed.",
+		strings.Join(ids, ", "), role, why))
 }
 
 // initCheckpoints wires the snapshot store when enabled and the directory is a git repository.
@@ -487,7 +643,7 @@ func (s *session) deliverTask(e *entry, i int, cmd ipc.Command, fresh bool) stri
 		s.respawn(e, i, pcw, pch)
 		e.pendingInject = line
 	} else {
-		injectLine(e, line)
+		s.inject(e, line)
 	}
 	s.focus(i)
 	return id
@@ -496,7 +652,7 @@ func (s *session) deliverTask(e *entry, i int, cmd ipc.Command, fresh bool) stri
 // injectOrchestrator types one line into the start role, when it is alive.
 func (s *session) injectOrchestrator(line string) {
 	if i := s.startIdx(); i >= 0 && i < len(s.panes) && !s.panes[i].exited {
-		injectLine(s.panes[i], line)
+		s.inject(s.panes[i], line)
 	}
 }
 
@@ -639,9 +795,7 @@ func (s *session) rejectGate() {
 		return
 	}
 	s.log().Warn("delegate rejected", "to", g.to, "task", singleLine(g.cmd.Task), "brief", g.cmd.Brief)
-	if i := s.startIdx(); i >= 0 && i < len(s.panes) && !s.panes[i].exited {
-		injectLine(s.panes[i], "[choragos] The user rejected your delegation to "+g.to+". Revise the plan or the brief and delegate again if still needed.")
-	}
+	s.injectOrchestrator("[choragos] The user rejected your delegation to " + g.to + ". Revise the plan or the brief and delegate again if still needed.")
 }
 
 // runHook fires a [ui] notification hook in the background; a broken hook only logs, never wedges the deck.
@@ -749,7 +903,7 @@ func (s *session) adviseOrchestrator(line string) {
 		s.log().Warn("orchestrator advisory dropped", "line", line)
 		return
 	}
-	injectLine(s.panes[i], line)
+	s.inject(s.panes[i], line)
 }
 
 // togglePause freezes or resumes the focused role's process group.
@@ -1062,6 +1216,7 @@ func promptInLines(lines []string, extra []string) bool {
 // restart replaces the role's process at cols x rows, resetting the auto-restart budget (user intervened).
 func (s *session) restart(e *entry, idx, cols, rows int) {
 	_ = e.pane.Close() // idempotent; unblocks the old stream so its exit is dropped by gen
+	s.loseTasks(e.role.Name, "the user restarted its process")
 	e.restarts = 0
 	bump(&s.metrics.restarts, e.role.Name)
 	s.respawn(e, idx, cols, rows)
@@ -1069,6 +1224,9 @@ func (s *session) restart(e *entry, idx, cols, rows int) {
 
 // autoRestart respawns a role that exited non-zero when its config asks for it, capped so a broken command cannot crash-loop.
 func (s *session) autoRestart(e *entry, idx int) {
+	if !s.closed && !e.gone {
+		s.loseTasks(e.role.Name, "its process exited") // a respawn boots idle: the task is gone either way
+	}
 	if s.closed || e.gone || !e.role.RestartOnFailure() {
 		if !s.closed && !e.gone {
 			s.failLoopsFor(e.role.Name) // a judge that dies without supervision fails its loops closed
@@ -1108,6 +1266,7 @@ func (s *session) respawn(e *entry, idx, cols, rows int) {
 	e.bootOK = false
 	e.bootTries = 0
 	e.bootLine = ""
+	e.injectQ = nil // lines meant for the old process
 	e.startedAt = time.Now()
 	e.lastActive = time.Now()
 	s.log().Info("role restarted", "role", e.role.Name)
@@ -1241,9 +1400,7 @@ func (s *session) reload(cw, ch int) (retired []int, changed bool) {
 	}
 	// a just-respawned orchestrator learns the roster from its fresh context file instead
 	if len(parts) > 0 && !startRespawned {
-		if st := s.panes[s.startIdx()]; !st.exited {
-			injectLine(st, "[choragos] Team changed: "+strings.Join(parts, ", ")+". Delegate accordingly.")
-		}
+		s.injectOrchestrator("[choragos] Team changed: " + strings.Join(parts, ", ") + ". Delegate accordingly.")
 	}
 	return retired, true
 }
@@ -1362,13 +1519,27 @@ func roleEnv(r config.Role, socket, baseURL string) []string {
 		}
 		env = append(env, kv)
 	}
-	env = append(env, ipc.EnvSocket+"="+socket)
+	env = append(env, ipc.EnvSocket+"="+socket, ipc.EnvToken+"="+roleToken(r.Name))
 	if baseURL != "" {
 		for _, name := range r.BaseURLEnvNames() {
 			env = append(env, name+"="+agentURL(baseURL, r.Name))
 		}
 	}
 	return env
+}
+
+// tokenKey keys the per-role sender tokens; per process, so a token dies with its deck.
+var tokenKey = func() []byte {
+	b := make([]byte, 32)
+	_, _ = rand.Read(b)
+	return b
+}()
+
+// roleToken is the sender token a role's verbs carry; it names the role without being guessable by another.
+func roleToken(name string) string {
+	m := hmac.New(sha256.New, tokenKey)
+	m.Write([]byte(name))
+	return hex.EncodeToString(m.Sum(nil))
 }
 
 // envAllowed applies env_deny first, then the allowlist (baseline + env_allow) when one is set.
@@ -1450,12 +1621,12 @@ func logsDir() (string, error) {
 
 // openLog opens a per-role transcript log under contextDir/logs; logging is best-effort so failures are silent.
 // Append mode with a session header, so a role restart does not truncate the previous session's transcript.
-func openLog(role string) *os.File {
+func openLog(role string) *capFile {
 	dir, err := logsDir()
 	if err != nil {
 		return nil
 	}
-	f, err := os.OpenFile(filepath.Join(dir, sanitize(role)+".log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	f, err := openCapFile(filepath.Join(dir, sanitize(role)+".log"), transcriptMaxBytes)
 	if err != nil {
 		return nil
 	}
@@ -1480,8 +1651,54 @@ func writeCrashLog(r any) string {
 	return path
 }
 
-// eventLogMaxBytes caps events.log; over it the file rotates to events.log.1 on start.
+// eventLogMaxBytes caps events.log; over it the file rotates to events.log.1, on start and while running.
 const eventLogMaxBytes = 5 << 20
+
+// transcriptMaxBytes caps each role transcript the same way.
+const transcriptMaxBytes = 20 << 20
+
+// capFile is an append-only log that rotates to <path>.1 before a write would outgrow max.
+type capFile struct {
+	mu   sync.Mutex
+	path string
+	max  int64
+	f    *os.File
+	n    int64
+}
+
+func openCapFile(path string, max int64) (*capFile, error) {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	c := &capFile{path: path, max: max, f: f}
+	if fi, err := f.Stat(); err == nil {
+		c.n = fi.Size()
+	}
+	return c, nil
+}
+
+func (c *capFile) Write(p []byte) (int, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.n > 0 && c.n+int64(len(p)) > c.max {
+		_ = os.Rename(c.path, c.path+".1")
+		// a failed reopen keeps appending to the old handle rather than losing lines
+		if f, err := os.OpenFile(c.path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600); err == nil {
+			_ = c.f.Close()
+			c.f, c.n = f, 0
+		}
+	}
+	n, err := c.f.Write(p)
+	c.n += int64(n)
+	return n, err
+}
+
+func (c *capFile) Close() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.f.Close()
+}
 
 // newEventLog opens the control-plane event log (delegate/work-done/boot/lifecycle); on failure it discards.
 // Append mode so history survives restarts; each run begins at its "deck starting" marker.
@@ -1494,7 +1711,7 @@ func newEventLog() (*slog.Logger, io.Closer) {
 	if fi, err := os.Stat(path); err == nil && fi.Size() > eventLogMaxBytes {
 		_ = os.Rename(path, path+".1")
 	}
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	f, err := openCapFile(path, eventLogMaxBytes)
 	if err != nil {
 		return discardLog, nil
 	}

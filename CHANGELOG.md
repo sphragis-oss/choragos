@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- `delegate`, `work-done` and `roster add` exit non-zero with the deck's
+  reason when the deck declines them: gateway down, a target role that
+  does not exist or has exited, no orchestrator to report to. The ack
+  gains `"status":"refused"` and `error`; before, every command acked
+  `ok` and a refusal only reached `events.log`.
+- Roles get a per-role `CHORAGOS_TOKEN`. With it the deck accepts
+  `delegate` and `roster add` from the start role only, and a
+  `work-done --id` only from the role that owns the task. Verbs run
+  without a token (a shell, a script) work as before. Sandbox wrappers
+  that pass `CHORAGOS_SOCK` through should pass `CHORAGOS_TOKEN` too.
+- Lines the deck types into a pane are queued per pane: they wait while
+  the pane shows a permission or input prompt, and go out one at a time,
+  so an injected Enter no longer answers a prompt and two notices no
+  longer merge into one line.
+
+### Fixed
+- A task whose worker exits or is restarted (by hand, by auto-restart,
+  or by `timeout_action = "restart"`) is closed as `lost` and reported
+  to the orchestrator, instead of staying open forever and blocking
+  later reloads of that role. A lost judge round gates a human.
+- `events.log` rotates while the deck runs, not only on start, and role
+  transcripts rotate at 20 MB.
+- The task board's 200-row cap no longer evicts open delegations.
+
 ## [0.23.0] - 2026-12-02
 
 Fewer silent stalls and fewer wasted rounds: a worker stuck on a prompt or past its timeout is reported to the orchestrator, and a retry fixes the last attempt instead of redoing it.

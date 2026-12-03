@@ -4,8 +4,10 @@ package ipc_test
 
 import (
 	"encoding/hex"
+	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 
@@ -16,10 +18,11 @@ func TestRoundTripDeterministic(t *testing.T) {
 	sock := filepath.Join(t.TempDir(), "c.sock")
 	var mu sync.Mutex
 	var got []ipc.Command
-	srv, err := ipc.Serve(sock, func(c ipc.Command) {
+	srv, err := ipc.Serve(sock, func(c ipc.Command) error {
 		mu.Lock()
 		got = append(got, c)
 		mu.Unlock()
+		return nil
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -44,6 +47,30 @@ func TestRoundTripDeterministic(t *testing.T) {
 		if c.Cmd != "delegate" || len(c.To) != 1 || c.To[0] != "coder" || c.Task != "task" {
 			t.Fatalf("command %d corrupted: %+v", i, c)
 		}
+	}
+}
+
+func TestSendReportsRefusalAndCarriesToken(t *testing.T) {
+	// short path: macOS caps sun_path near 104 bytes
+	sock := filepath.Join("/tmp", "chg-refuse.sock")
+	t.Cleanup(func() { _ = os.Remove(sock) })
+	t.Setenv(ipc.EnvToken, "tok-from-env")
+	srv, err := ipc.Serve(sock, func(c ipc.Command) error {
+		if c.Cmd == "ping" {
+			return nil
+		}
+		return errors.New("saw " + c.Token)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Close()
+	err = ipc.Send(sock, ipc.Command{Cmd: "delegate"})
+	if !errors.Is(err, ipc.ErrRefused) || !strings.Contains(err.Error(), "saw tok-from-env") {
+		t.Fatalf("refusal must surface with its reason and the env token: %v", err)
+	}
+	if err := ipc.Send(sock, ipc.Command{Cmd: "ping"}); err != nil {
+		t.Fatalf("an accepted command acks ok: %v", err)
 	}
 }
 
@@ -143,7 +170,7 @@ func TestServeReplacesStaleSocket(t *testing.T) {
 	if err := os.WriteFile(sock, []byte("stale"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	srv, err := ipc.Serve(sock, func(ipc.Command) {})
+	srv, err := ipc.Serve(sock, func(ipc.Command) error { return nil })
 	if err != nil {
 		t.Fatalf("Serve over a stale socket: %v", err)
 	}

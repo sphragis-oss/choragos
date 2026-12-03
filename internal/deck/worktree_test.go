@@ -453,7 +453,11 @@ func TestQueueMergeModesAndGate(t *testing.T) {
 	if _, err := os.Stat("five.txt"); err == nil {
 		t.Fatal("failed merge must not land")
 	}
-	if !strings.Contains(orcGot.text(), "failed: the main tree has uncommitted changes") {
+	// back-to-back notices queue; the tick drains them one per gap
+	if !waitFor(func() bool {
+		s.drainInjects()
+		return strings.Contains(orcGot.text(), "failed: the main tree has uncommitted changes")
+	}) {
 		t.Fatalf("orchestrator must hear the failure:\n%s", orcGot.text())
 	}
 }
