@@ -51,6 +51,29 @@ Two prompts account for most cases with claude roles:
   The matching rules are in the
   [Claude Code permissions reference](https://code.claude.com/docs/en/permissions).
 
+With codex roles the usual two are:
+
+- **The folder trust dialog** ("Trust and continue"), once per folder,
+  and the update dialog when a newer codex exists. Answer each in its
+  pane; the boot line waits behind them.
+- **An approval prompt on every `choragos work-done` or `delegate`.**
+  The control commands reach the deck over a unix socket, and codex's
+  `workspace-write` sandbox denies that connection
+  (`connect: operation not permitted`), so codex asks to run the command
+  outside the sandbox. Allowing network access for the role removes the
+  prompt:
+
+  ```toml
+  [[roles]]
+  name = "coder"
+  command = "codex"
+  args = ["-c", "sandbox_workspace_write.network_access=true"]
+  ```
+
+  This opens outbound network to every command the role runs, not only
+  to the deck's socket; adding the socket directory as a writable root
+  does not help.
+
 A detached session has no pane to look at: `choragos attach` first.
 
 ## A claude role's transcript is tiny after a long session
