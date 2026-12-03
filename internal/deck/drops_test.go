@@ -170,6 +170,48 @@ func TestInjectWaitsForPromptAndSpacesLines(t *testing.T) {
 	}
 }
 
+func TestDelegationBehindAPromptReachesOrchestrator(t *testing.T) {
+	m := newTestModel(startCatPanes(t, "orchestrator", "coder"))
+	coder := m.panes[1]
+	_ = coder.pane.Input([]byte("Do you want to proceed? (y/n)\r"))
+	if !waitFor(func() bool { return needsInput(coder) }) {
+		t.Fatal("coder never showed the prompt")
+	}
+	m.checkWaiting() // the prompt is already known before any task exists
+	if err := m.dispatch(ipc.Command{Cmd: "delegate", To: []string{"coder"}, Task: "x"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(coder.injectQ) != 1 {
+		t.Fatalf("the task line must hold behind the prompt: %v", coder.injectQ)
+	}
+	if !waitFor(func() bool { return strings.Contains(m.panes[0].pane.Render(), "during task T1") }) {
+		t.Fatalf("orchestrator never heard the task is blocked:\n%q", m.panes[0].pane.Render())
+	}
+}
+
+func TestBootWaitsForStartupPrompt(t *testing.T) {
+	m := newTestModel(startCatPanes(t, "orchestrator"))
+	orc := m.panes[0]
+	_ = orc.pane.Input([]byte("Enter to confirm - Esc to cancel\r"))
+	if !waitFor(func() bool { return needsInput(orc) }) {
+		t.Fatal("pane never showed the startup prompt")
+	}
+	orc.startedAt, orc.lastActive = time.Now().Add(-time.Minute), time.Now().Add(-time.Minute)
+	m.bootPanes()
+	if orc.booted {
+		t.Fatal("boot must not type into a startup prompt")
+	}
+	_ = orc.pane.Input([]byte(strings.Repeat("y\r", 16)))
+	if !waitFor(func() bool { return !needsInput(orc) }) {
+		t.Fatal("prompt never cleared")
+	}
+	orc.lastActive = time.Now().Add(-time.Minute)
+	m.bootPanes()
+	if !orc.booted {
+		t.Fatal("boot must proceed once the prompt is answered")
+	}
+}
+
 func TestBoardCapKeepsOpenDelegations(t *testing.T) {
 	m := newTestModel(nil)
 	m.recordTask(taskEvent{kind: "delegate", id: "T1", to: "coder"})

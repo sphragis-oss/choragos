@@ -505,6 +505,7 @@ func (s *session) drainInject(e *entry) {
 		if !e.injectHeld {
 			e.injectHeld = true
 			s.log().Warn("injection held: pane shows a prompt", "role", e.role.Name, "queued", len(e.injectQ))
+			s.tellBlocked(e) // the prompt predates this task, so checkWaiting's edge never reports it
 		}
 		return
 	}
@@ -996,6 +997,9 @@ func (s *session) bootPanes() {
 	for _, e := range s.panes {
 		if e.exited {
 			continue
+		}
+		if needsInput(e) {
+			continue // a startup dialog owns the keyboard: Enter would answer it (claude's trust prompt defaults to exit)
 		}
 		if e.booted && e.bootOK && e.pendingInject != "" {
 			injectLine(e, e.pendingInject)
