@@ -279,6 +279,8 @@ func TestPromptInLines(t *testing.T) {
 		{"  esc to cancel"},
 		{"Do you want to proceed? (y/n)"},
 		{"Overwrite? [y/N]"},
+		{"› 1. Trust and continue", "  2. Back to Agent Command Center", "", "  enter continue · esc back"},
+		{"  Skip until next version", "  enter continue · esc skip"},
 	}
 	for _, lines := range blocking {
 		if !promptInLines(lines, nil) {
