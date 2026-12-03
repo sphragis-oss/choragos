@@ -112,6 +112,8 @@ type Task struct {
 	Score  string `json:"score"`
 	// delegate rows: outlived the role's timeout before any work-done
 	TimedOut bool `json:"timedOut"`
+	// delegate rows: closed because the role's process went away, not by a work-done
+	Lost bool `json:"lost"`
 }
 
 func toTasks(in []wire.Task) []Task {
@@ -120,7 +122,7 @@ func toTasks(in []wire.Task) []Task {
 		out = append(out, Task{
 			At: t.At / 1e6, Kind: t.Kind, ID: t.ID, To: t.To,
 			Task: t.Task, File: t.File, Done: t.Done, DoneAt: t.DoneAt / 1e6,
-			Round: t.Round, Score: t.Score, TimedOut: t.TimedOut,
+			Round: t.Round, Score: t.Score, TimedOut: t.TimedOut, Lost: t.Lost,
 		})
 	}
 	return out

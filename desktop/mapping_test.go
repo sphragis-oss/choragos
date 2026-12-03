@@ -14,9 +14,9 @@ func TestParityFieldMappings(t *testing.T) {
 	if len(r) != 1 || !r[0].OverBudget {
 		t.Fatalf("roles = %+v, want OverBudget", r)
 	}
-	tk := toTasks([]wire.Task{{Kind: "delegate", TimedOut: true}})
-	if len(tk) != 1 || !tk[0].TimedOut {
-		t.Fatalf("tasks = %+v, want TimedOut", tk)
+	tk := toTasks([]wire.Task{{Kind: "delegate", TimedOut: true, Lost: true}})
+	if len(tk) != 1 || !tk[0].TimedOut || !tk[0].Lost {
+		t.Fatalf("tasks = %+v, want TimedOut and Lost", tk)
 	}
 	g := toGates([]wire.Gate{{To: "coder", Reason: "merge choragos/coder: 1 file changed", Report: ".choragos/merge-coder.diff", MergeID: "T1"}})
 	if len(g) != 1 || g[0].MergeID != "T1" || g[0].Report == "" {

@@ -27,6 +27,32 @@ The role's command failed to start or crashed. Check
 written there when it closes. Shell aliases do not resolve; set `command`
 to the real binary. Restart the role in place with `prefix+R`.
 
+## A role sits at "waiting for input" and its task never starts
+
+The agent is showing a prompt, and the deck will not type over it: a
+task line waits in the pane's queue (`injection held` in
+`.choragos/logs/events.log`, then `blocked input reported` once the
+orchestrator has been told). Focus the pane and answer the prompt; the
+queued line follows.
+
+Two prompts account for most cases with claude roles:
+
+- **The trust dialog**, in a folder claude has not run in before. It
+  shows right after `serve`, before the role is briefed, and its default
+  answer is "No, exit". Choose "Yes, I trust this folder" in each pane
+  that shows it; later sessions in that folder skip it.
+- **A permission prompt** for a Bash command outside the role's
+  `--allowedTools`. Answer it, and add the command to the role's `args`
+  so the next session does not stop there.
+  Rules match the command text as written, up to the first `*`, so
+  `Bash(git status *)` does not cover `git -C /repo status`, and every
+  part of a piped or chained command needs its own rule. Read-only
+  commands such as `ls`, `cat` and read-only forms of `git` need no rule.
+  The matching rules are in the
+  [Claude Code permissions reference](https://code.claude.com/docs/en/permissions).
+
+A detached session has no pane to look at: `choragos attach` first.
+
 ## A claude role's transcript is tiny after a long session
 
 Expected. Transcripts record PTY-visible output, and full-screen agent
