@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `docs/troubleshooting.md` covers a role that sits at "waiting for
+  input": the claude trust dialog, permission prompts, and how
+  `--allowedTools` rules match.
+- Desktop: board rows carry `lost` to the frontend. The board does not
+  render it yet.
+
 ## [0.24.1] - 2026-12-03
 
 Two stalls found by running 0.24.0 with real claude roles: roles quitting at the trust dialog, and a queued delegation nobody heard about.
