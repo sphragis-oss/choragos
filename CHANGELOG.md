@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.24.3] - 2026-12-03
+
+Orchestrator notices that survive a prompt.
+
 ### Fixed
 
 - Timeout and blocked-worker notices to the orchestrator were dropped when its pane showed a prompt; they now wait in the injection queue and arrive once the prompt is answered.
@@ -807,7 +811,8 @@ First-user UX batch, driven by live feedback from a team demo.
 - Sphragis gateway supervisor mapping LLM traffic implicitly into a local AI Act compliance layer.
 - `Orchestrator`, `Coder`, `Reviewer`, `Auditor`, and `Release` default crew setups via TOML config.
 
-[Unreleased]: https://github.com/sphragis-oss/choragos/compare/v0.24.2...HEAD
+[Unreleased]: https://github.com/sphragis-oss/choragos/compare/v0.24.3...HEAD
+[0.24.3]: https://github.com/sphragis-oss/choragos/compare/v0.24.2...v0.24.3
 [0.24.2]: https://github.com/sphragis-oss/choragos/compare/v0.24.1...v0.24.2
 [0.24.1]: https://github.com/sphragis-oss/choragos/compare/v0.24.0...v0.24.1
 [0.24.0]: https://github.com/sphragis-oss/choragos/compare/v0.23.0...v0.24.0
