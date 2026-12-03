@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- The boot prompt is no longer typed into a startup dialog. In a folder
+  claude does not trust yet, the injected Enter confirmed the trust
+  dialog's default, "No, exit", and every claude role quit three seconds
+  after `serve`. The role now waits, shown as waiting for input, until
+  the dialog is answered in its pane.
+
 ## [0.24.0] - 2026-12-03
 
 No silent drops: the deck tells the sender when it declines a command, closes a task whose worker went away, and stops typing over prompts.

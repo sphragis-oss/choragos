@@ -997,6 +997,9 @@ func (s *session) bootPanes() {
 		if e.exited {
 			continue
 		}
+		if needsInput(e) {
+			continue // a startup dialog owns the keyboard: Enter would answer it (claude's trust prompt defaults to exit)
+		}
 		if e.booted && e.bootOK && e.pendingInject != "" {
 			injectLine(e, e.pendingInject)
 			e.pendingInject = ""

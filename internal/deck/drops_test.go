@@ -170,6 +170,29 @@ func TestInjectWaitsForPromptAndSpacesLines(t *testing.T) {
 	}
 }
 
+func TestBootWaitsForStartupPrompt(t *testing.T) {
+	m := newTestModel(startCatPanes(t, "orchestrator"))
+	orc := m.panes[0]
+	_ = orc.pane.Input([]byte("Enter to confirm - Esc to cancel\r"))
+	if !waitFor(func() bool { return needsInput(orc) }) {
+		t.Fatal("pane never showed the startup prompt")
+	}
+	orc.startedAt, orc.lastActive = time.Now().Add(-time.Minute), time.Now().Add(-time.Minute)
+	m.bootPanes()
+	if orc.booted {
+		t.Fatal("boot must not type into a startup prompt")
+	}
+	_ = orc.pane.Input([]byte(strings.Repeat("y\r", 16)))
+	if !waitFor(func() bool { return !needsInput(orc) }) {
+		t.Fatal("prompt never cleared")
+	}
+	orc.lastActive = time.Now().Add(-time.Minute)
+	m.bootPanes()
+	if !orc.booted {
+		t.Fatal("boot must proceed once the prompt is answered")
+	}
+}
+
 func TestBoardCapKeepsOpenDelegations(t *testing.T) {
 	m := newTestModel(nil)
 	m.recordTask(taskEvent{kind: "delegate", id: "T1", to: "coder"})
