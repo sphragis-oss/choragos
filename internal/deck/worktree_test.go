@@ -190,7 +190,7 @@ func TestCtxPathAndOwnedFor(t *testing.T) {
 func TestDeliverDelegateWorktreeAbsolutePaths(t *testing.T) {
 	t.Chdir(t.TempDir())
 	got := &capture{}
-	e := &entry{role: config.Role{Name: "coder", Worktree: true},
+	e := &entry{role: config.Role{Name: "coder", Worktree: true}, booted: true,
 		pane: pane.Remote(80, 24, got.add, func(int, int) {})}
 	orc := remoteEntry("orc", true)
 	s := &session{cfg: config.Config{Roles: []config.Role{orc.role, e.role}}, panes: []*entry{orc, e}}
@@ -380,7 +380,7 @@ func TestQueueMergeModesAndGate(t *testing.T) {
 	t.Chdir(t.TempDir())
 	initRepo(t)
 	orcGot := &capture{}
-	orc := &entry{role: config.Role{Name: "orc", Start: true},
+	orc := &entry{role: config.Role{Name: "orc", Start: true}, booted: true,
 		pane: pane.Remote(80, 24, orcGot.add, func(int, int) {})}
 	drop := func([]byte) error { return nil }
 	gate := &entry{role: config.Role{Name: "coder", Worktree: true, Merge: "gate"}, pane: pane.Remote(80, 24, drop, func(int, int) {})}

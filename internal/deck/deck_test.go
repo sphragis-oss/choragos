@@ -30,6 +30,9 @@ func newTestModel(panes []*entry) *Model {
 		autoFocus: true, sidebar: true, w: 160, h: 48,
 	}
 	m.wireSession()
+	for _, e := range panes {
+		e.booted = true // the inject queue holds until boot; boot tests reset this
+	}
 	return m
 }
 
@@ -570,6 +573,7 @@ func TestBootInjectsPrompts(t *testing.T) {
 	for _, e := range panes {
 		e.startedAt = past
 		e.lastActive = past
+		e.booted = false
 	}
 	m.bootPanes()
 
@@ -867,6 +871,7 @@ func TestBootVerifyAndRetry(t *testing.T) {
 	time.Sleep(500 * time.Millisecond) // let stty -echo take effect before injecting
 	past := time.Now().Add(-5 * time.Second)
 	panes[0].startedAt, panes[0].lastActive = past, past
+	panes[0].booted = false
 
 	m.bootPanes() // injects, tries=1
 	e := panes[0]
@@ -896,6 +901,7 @@ func TestBootVerifiedStopsRetries(t *testing.T) {
 	e := m.panes[0]
 	past := time.Now().Add(-5 * time.Second)
 	e.startedAt, e.lastActive = past, past
+	e.booted = false
 	m.bootPanes()
 	if !waitFor(func() bool { return bootLanded(e) }) {
 		t.Fatalf("echoed injection should verify:\n%q", e.pane.Render())
@@ -1760,7 +1766,8 @@ command = "cat"
 	if e == nil || i != 2 {
 		t.Fatalf("added role not appended: %v idx=%d", e, i)
 	}
-	// the new role is a live delegation target
+	// the new role is a live delegation target once it has booted
+	e.booted = true
 	m.dispatch(ipc.Command{Cmd: "delegate", To: []string{"reviewer"}, Task: "NEW-1"})
 	if !waitFor(func() bool { return strings.Contains(e.pane.Render(), "worker-task-reviewer.md") }) {
 		t.Fatal("delegation to the added role not injected")

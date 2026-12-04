@@ -3,6 +3,7 @@
 package deck
 
 import (
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/sphragis-oss/choragos/internal/config"
 	"github.com/sphragis-oss/choragos/internal/ipc"
+	"github.com/sphragis-oss/choragos/internal/pane"
 )
 
 func TestDispatchRefusalsReachTheSender(t *testing.T) {
@@ -197,6 +199,7 @@ func TestBootWaitsForStartupPrompt(t *testing.T) {
 		t.Fatal("pane never showed the startup prompt")
 	}
 	orc.startedAt, orc.lastActive = time.Now().Add(-time.Minute), time.Now().Add(-time.Minute)
+	orc.booted = false
 	m.bootPanes()
 	if orc.booted {
 		t.Fatal("boot must not type into a startup prompt")
@@ -221,6 +224,65 @@ func TestTimeoutShowsOnAttachAndRearmsOnResume(t *testing.T) {
 	m.applyResume(&Snapshot{Board: w})
 	if m.board[0].timedOut {
 		t.Fatal("resume must re-arm the timeout: it is the backstop for a worker the quit took")
+	}
+}
+
+func TestResumeCreditsDowntimeAndRestartsExpiredClocks(t *testing.T) {
+	now := time.Now()
+	w := toWireTasks([]taskEvent{
+		{kind: "delegate", id: "T1", to: "coder", at: now.Add(-2 * time.Hour)},
+		{kind: "delegate", id: "T2", to: "coder", at: now.Add(-2 * time.Hour), timedOut: true},
+	})
+	m := newTestModel(nil)
+	m.applyResume(&Snapshot{Board: w, Saved: now.Add(-time.Hour)})
+	if ran := time.Since(m.board[0].at).Round(time.Minute); ran != time.Hour {
+		t.Fatalf("the hour the deck was down must not count: ran=%s", ran)
+	}
+	if ran := time.Since(m.board[1].at); m.board[1].timedOut || ran > time.Minute {
+		t.Fatalf("an expired task must get a full window, not fire at once: timedOut=%v ran=%s", m.board[1].timedOut, ran)
+	}
+}
+
+func TestInjectWaitsForBootThenKeepsItsGap(t *testing.T) {
+	m := newTestModel(startCatPanes(t, "orchestrator"))
+	orc := m.panes[0]
+	orc.booted = false
+	orc.startedAt, orc.lastActive = time.Now().Add(-time.Minute), time.Now().Add(-time.Minute)
+	m.inject(orc, "QUEUED-LINE")
+	m.drainInjects()
+	if len(orc.injectQ) != 1 {
+		t.Fatal("a line must wait for boot: the agent is not reading yet")
+	}
+	m.bootPanes()
+	m.drainInjects()
+	if !orc.booted || len(orc.injectQ) != 1 {
+		t.Fatalf("the queued line must not ride the boot line's Enter: booted=%v q=%v", orc.booted, orc.injectQ)
+	}
+	if !waitFor(func() bool { m.drainInjects(); return strings.Contains(orc.pane.Render(), "QUEUED-LINE") }) {
+		t.Fatalf("queued line never followed the boot:\n%q", orc.pane.Render())
+	}
+}
+
+func TestNudgeResendsEnterOnlyToASilentPane(t *testing.T) {
+	got := &capture{}
+	e := &entry{role: config.Role{Name: "coder"}, booted: true, pane: pane.Remote(80, 24, got.add, func(int, int) {})}
+	var buf strings.Builder
+	s := &session{panes: []*entry{e}, events: slog.New(slog.NewTextHandler(&buf, nil))}
+	injectLine(e, "TASK")
+	if !waitFor(func() bool { return got.text() == "TASK\r" }) {
+		t.Fatalf("line and its Enter never arrived: %q", got.text())
+	}
+	sent := time.Now().Add(-2 * bootVerifyAfter)
+	e.lastInject, e.lastActive = sent, sent.Add(2*submitQuiet)
+	s.nudge(e)
+	if got.text() != "TASK\r" {
+		t.Fatalf("an agent that kept drawing took the line: %q", got.text())
+	}
+	e.nudged, e.lastActive = false, sent
+	s.nudge(e)
+	s.nudge(e)
+	if got.text() != "TASK\r\r" || !strings.Contains(buf.String(), "line not submitted") {
+		t.Fatalf("a silent pane gets exactly one more Enter: %q log=%q", got.text(), buf.String())
 	}
 }
 
