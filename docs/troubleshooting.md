@@ -60,19 +60,39 @@ With codex roles the usual two are:
   The control commands reach the deck over a unix socket, and codex's
   `workspace-write` sandbox denies that connection
   (`connect: operation not permitted`), so codex asks to run the command
-  outside the sandbox. Allowing network access for the role removes the
-  prompt:
+  outside the sandbox. A codex permission profile that allows only the
+  deck's socket directory removes the prompt and keeps the network
+  closed:
 
   ```toml
   [[roles]]
   name = "coder"
   command = "codex"
+  args = [
+    "--enable", "network_proxy",
+    "-c", 'default_permissions="choragos"',
+    "-c", 'permissions.choragos.extends=":workspace"',
+    "-c", "permissions.choragos.network.enabled=true",
+    "-c", 'permissions.choragos.network.unix_sockets={"/path/to/choragos-501"="allow"}',
+  ]
+  ```
+
+  The directory is `$TMPDIR/choragos-<uid>` (print it with
+  `echo "${TMPDIR%/}/choragos-$(id -u)"`). All three parts are needed on
+  macOS: the socket rule alone never reaches the sandbox
+  ([openai/codex#25416](https://github.com/openai/codex/issues/25416)).
+  Permission profiles are beta in codex and are ignored when
+  `sandbox_mode` is set in `~/.codex/config.toml`; checked on codex
+  0.172.0, macOS.
+
+  The simpler alternative opens outbound network to every command the
+  role runs, not only to the deck's socket:
+
+  ```toml
   args = ["-c", "sandbox_workspace_write.network_access=true"]
   ```
 
-  This opens outbound network to every command the role runs, not only
-  to the deck's socket; adding the socket directory as a writable root
-  does not help.
+  Adding the socket directory as a writable root does not help.
 
 A detached session has no pane to look at: `choragos attach` first.
 
