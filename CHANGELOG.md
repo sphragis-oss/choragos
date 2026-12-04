@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Troubleshooting: codex roles stopping at an approval prompt on every `work-done` or `delegate`, and the sandbox setting that removes it.
+- Troubleshooting: codex roles stopping at an approval prompt on every `work-done` or `delegate`, and the codex permission profile that opens only the deck's socket.
 
 ## [0.24.4] - 2026-12-03
 
