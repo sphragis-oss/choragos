@@ -11,6 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Troubleshooting: codex roles stopping at an approval prompt on every `work-done` or `delegate`, and the codex permission profile that opens only the deck's socket.
 
+### Fixed
+
+- A line whose Enter the agent read as part of a paste sat unsent in its input box (seen with codex at boot); the deck now sends Enter once more when a typed line draws no output for 3s.
+- Lines queued for a role before its boot (a `delegate` right after `serve`, a timeout right after `--resume`) were typed into a TUI that was not reading yet and merged with the boot text; the queue now waits for boot, and boot lines keep the same 400ms gap as queued ones.
+- After `serve --resume` a task older than its `timeout` fired at once; downtime no longer counts, and a task that had already timed out gets a full window.
+
 ## [0.24.4] - 2026-12-03
 
 Boot waits at Codex startup dialogs.

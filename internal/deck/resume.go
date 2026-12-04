@@ -161,8 +161,20 @@ func tombstoneEntry(name string) *entry {
 func (s *session) applyResume(snap *Snapshot) {
 	s.taskSeq = snap.TaskSeq
 	s.board = fromWireTasks(snap.Board)
+	now := time.Now()
+	if snap.Saved.IsZero() || snap.Saved.After(now) {
+		snap.Saved = now // no usable save time: credit no downtime
+	}
 	for i := range s.board {
-		s.board[i].timedOut = false // re-arm: the timeout is the backstop for tasks whose worker the quit took
+		ev := &s.board[i]
+		if ev.kind != "delegate" || !ev.doneAt.IsZero() {
+			continue
+		}
+		if ev.timedOut {
+			ev.timedOut, ev.at = false, now // re-arm with a full window: the timeout is the backstop for tasks whose worker the quit took
+		} else {
+			ev.at = ev.at.Add(now.Sub(snap.Saved)) // downtime never counts toward the timeout
+		}
 	}
 	s.gates = fromWireGates(snap.Gates)
 	s.layout = snap.Layout

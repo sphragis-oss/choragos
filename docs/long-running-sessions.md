@@ -59,7 +59,9 @@ a native resume flag can add it to their `args` (for example
 
 In-flight tasks restore as in flight. The worker behind them is gone,
 so no `work-done` will arrive; the orchestrator sees them in the recap
-and decides, with the delegation timeout as the backstop.
+and decides, with the delegation timeout as the backstop. The time the
+deck was down does not count toward it, and a task that had already
+timed out gets a full window again from the resume.
 
 Resume refuses loudly instead of guessing: a corrupt or
 version-mismatched snapshot, a different `--config` path, or a config

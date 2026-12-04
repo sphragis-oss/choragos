@@ -61,7 +61,7 @@ func TestHandoffWaitsForDocumentThenStamps(t *testing.T) {
 func TestHandoffAsksForMemoryEntryFirst(t *testing.T) {
 	t.Chdir(t.TempDir())
 	var got []byte
-	e := &entry{role: config.Role{Name: "orc", Start: true},
+	e := &entry{role: config.Role{Name: "orc", Start: true}, booted: true,
 		pane: pane.Remote(80, 24, func(b []byte) error { got = append(got, b...); return nil }, func(int, int) {})}
 	s := &session{cfg: config.Config{Path: "team.toml"}, panes: []*entry{e}}
 	s.startHandoff("")

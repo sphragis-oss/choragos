@@ -113,6 +113,7 @@ type entry struct {
 	injectQ       []string // lines waiting for the pane to be free of a prompt and of the previous line
 	injectHeld    bool     // a held queue was already logged; cleared when it drains
 	lastInject    time.Time
+	nudged        bool // the last typed line was already checked for a missing submit
 	// screen caches keyed by the pane's write sequence, so idle panes cost nothing per frame
 	renderSeq   uint64
 	renderPane  *pane.Pane
@@ -483,6 +484,9 @@ func (s *session) dispatch(cmd ipc.Command) error {
 // injectGap spaces queued lines so one line's delayed Enter never submits the next.
 const injectGap = 2 * injectEnterDelay
 
+// submitQuiet is how long after a typed line a submitted agent is still drawing; silence past it means the Enter did not submit.
+const submitQuiet = injectEnterDelay + 800*time.Millisecond
+
 // inject queues one line for a pane and sends it at once when nothing holds it.
 func (s *session) inject(e *entry, line string) {
 	e.injectQ = append(e.injectQ, line)
@@ -498,8 +502,8 @@ func (s *session) drainInject(e *entry) {
 		e.injectQ = nil
 		return
 	}
-	if time.Since(e.lastInject) < injectGap {
-		return
+	if !e.booted || time.Since(e.lastInject) < injectGap {
+		return // before boot the agent's TUI is not reading yet and the line would merge with the boot text
 	}
 	if needsInput(e) {
 		if !e.injectHeld {
@@ -512,15 +516,28 @@ func (s *session) drainInject(e *entry) {
 	e.injectHeld = false
 	line := e.injectQ[0]
 	e.injectQ = e.injectQ[1:]
-	e.lastInject = time.Now()
 	injectLine(e, line)
 }
 
 // drainInjects gives every pane's queue one turn per tick.
 func (s *session) drainInjects() {
 	for _, e := range s.panes {
+		s.nudge(e)
 		s.drainInject(e)
 	}
+}
+
+// nudge re-sends Enter once when a typed line drew no output: the agent took the Enter as a newline (codex paste burst).
+func (s *session) nudge(e *entry) {
+	if e.nudged || e.exited || e.paused || e.lastInject.IsZero() || time.Since(e.lastInject) < bootVerifyAfter {
+		return
+	}
+	e.nudged = true
+	if e.lastActive.After(e.lastInject.Add(submitQuiet)) || needsInput(e) {
+		return
+	}
+	s.log().Warn("line not submitted, sending Enter again", "role", e.role.Name)
+	_ = e.pane.Input([]byte("\r"))
 }
 
 // loseTasks closes a role's open delegations once its process went away; the orchestrator hears which.
@@ -1124,6 +1141,7 @@ func injectLine(e *entry, line string) {
 		}
 		return // dropped input: the child is wedged, do not follow with a bare Enter
 	}
+	e.lastInject, e.nudged = time.Now(), false
 	p := e.pane
 	go func() {
 		time.Sleep(injectEnterDelay)

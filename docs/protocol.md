@@ -145,10 +145,13 @@ written (or after 2 minutes), stamping the quit snapshot for
    multi-line pastes do not submit reliably in agent TUIs.
 
 Every line the deck types into a running pane goes through a per-pane
-queue. A line waits while the pane shows a permission or input prompt
-(its Enter would answer the prompt), and two lines for the same pane are
-sent at least 400ms apart so they never merge. A held queue logs
-`injection held` once; a restarted role drops its queue.
+queue. A line waits until the role has been sent its boot line and while
+the pane shows a permission or input prompt (its Enter would answer the
+prompt), and two lines for the same pane are sent at least 400ms apart
+so they never merge. A held queue logs `injection held` once; a
+restarted role drops its queue. If a typed line draws no output for 3s,
+the deck sends Enter once more (`line not submitted` in the event log):
+some TUIs read a fast line plus Enter as a paste and keep it unsent.
 
 If the role's process exits or is restarted while the task is open, the
 deck closes the task as lost (`task lost` in the event log, `lost` on the
