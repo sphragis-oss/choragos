@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.24.5] - 2026-12-04
+
+Typed lines that wait for boot and get submitted, timeout clocks that survive a resume, and codex sandbox guidance.
+
 ### Added
 
 - Troubleshooting: codex roles stopping at an approval prompt on every `work-done` or `delegate`, and the codex permission profile that opens only the deck's socket.
@@ -829,7 +833,8 @@ First-user UX batch, driven by live feedback from a team demo.
 - Sphragis gateway supervisor mapping LLM traffic implicitly into a local AI Act compliance layer.
 - `Orchestrator`, `Coder`, `Reviewer`, `Auditor`, and `Release` default crew setups via TOML config.
 
-[Unreleased]: https://github.com/sphragis-oss/choragos/compare/v0.24.4...HEAD
+[Unreleased]: https://github.com/sphragis-oss/choragos/compare/v0.24.5...HEAD
+[0.24.5]: https://github.com/sphragis-oss/choragos/compare/v0.24.4...v0.24.5
 [0.24.4]: https://github.com/sphragis-oss/choragos/compare/v0.24.3...v0.24.4
 [0.24.3]: https://github.com/sphragis-oss/choragos/compare/v0.24.2...v0.24.3
 [0.24.2]: https://github.com/sphragis-oss/choragos/compare/v0.24.1...v0.24.2
