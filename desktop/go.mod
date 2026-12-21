@@ -6,7 +6,7 @@ toolchain go1.26.6
 
 require (
 	github.com/sphragis-oss/choragos v0.0.0
-	github.com/wailsapp/wails/v2 v2.17.1
+	github.com/wailsapp/wails/v2 v2.17.2
 )
 
 require (
